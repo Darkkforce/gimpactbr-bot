@@ -67,7 +67,7 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
   <h2 style="margin-top:0">⏩ Avanços durante a luta</h2>
   <label>Quando alguém agir, avança alguém</label>
   <div id="rules"></div>
-  <div class="hint" style="margin-top:3px">Atalhos entram no último “valor” tocado; valores se somam (eagle+ddd5). Use extra4 para turnos extras, -20 para atrasar e spd20x2 para SPD +20% por 2 ações. “Durante o turno” acontece logo após a ação, antes dos turnos extras; “após o turno”, depois de tudo. Toque em ＋ numa ação da simulação para criar uma regra ali.</div>
+  <div class="hint" style="margin-top:3px">Atalhos entram no último “valor” tocado; valores se somam (eagle+ddd5). Use extra4 para turnos extras, sp4 / sp-1 para dar ou gastar SP, -20 para atrasar e spd20x2 para SPD +20% por 2 ações. “Durante o turno” acontece logo após a ação, antes dos turnos extras; “após o turno”, depois de tudo. Toque em ＋ numa ação da simulação para criar uma regra ali.</div>
   <div id="chips"></div>
   <div id="warn"></div>
 </div>
@@ -88,6 +88,7 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
 <div class="row" style="margin-top:6px"><input id="imp" placeholder="Cole aqui um código ou link para importar" autocomplete="off" autocapitalize="off"><button class="add" id="impb" type="button">Importar</button></div>
 <div class="row" style="margin-top:6px"><select id="sv" style="flex:1"></select><button class="add" id="svl" type="button">Carregar</button><button class="add" id="svs" type="button">💾 Salvar</button><button class="add" id="svd" type="button">🗑</button></div>
 
+<script src="engine.js"></script>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
@@ -169,6 +170,20 @@ const readRows = (id, pre) => [...$(id).querySelectorAll(".u")].map((d, i) => {
   return s > 0 ? { name: a.value.trim() || `${pre} ${i + 1}`, spd: s, i, adv: c ? advOf(c.value, "") : null } : null;
 }).filter(Boolean);
 
+// lê a tela e monta a entrada do motor (usado pela simulação e pela calculadora de SPD necessária)
+function buildInput(r0) {
+  const r = r0 || compute(); if (r.err) return { err: r.err };
+  const al = readRows("al", "Aliado"), bad = al.find((u) => u.adv && u.adv.err);
+  if (bad) return { err: `${bad.name}: ${bad.adv.err}` };
+  if (r.von + al.reduce((a, u) => a + (u.adv ? u.adv.von : 0), 0) > 1) return { err: "Vonwacq só pode estar equipado em 1 personagem." };
+  const units = [{ name: focusName(), spd: r.spd, k: 0, i: 0, slot: 0, S: r.S }];
+  al.forEach((u) => units.push({ name: u.name, spd: u.spd, k: 1, i: u.i, slot: u.i + 1, S: u.adv ? u.adv.S : 0 }));
+  readRows("in", "Inimigo").forEach((u) => units.push({ name: u.name, spd: u.spd, k: 2, i: u.i, slot: 10 + u.i, S: 0 }));
+  [...$("sm").querySelectorAll(".u")].forEach((d, i) => { const [a, b] = d.querySelectorAll("input"), ow = d.querySelector("select").value, v = Number(b.value); if (!(v > 0)) return; const o = ow === "" ? null : units.find((u) => u.slot === Number(ow)); if (ow !== "" && !o) return; units.push({ name: a.value.trim() || `Invocação ${i + 1}`, spd: o ? (o.spd * v) / 100 : v, k: 3, i, slot: 4 + i, S: 0, own: o ? o.slot : -1, pc: v }); });
+  const RI = [...$("rules").querySelectorAll(".rl")]; r.RL.rules.forEach((ru) => { ru.ri = RI.indexOf(ru.el); });
+  return { r, units, rules: r.RL.rules, base: r.base, names: unitNames(), labels: LBL };
+}
+
 function render() {
   if ($("modo").value === "rin") return; // modo "Tuning": a interface é do rin.js
   refreshSel();
@@ -192,46 +207,9 @@ function render() {
     `<div class="bp">${t}</div>`;
 
   // simulação por eventos: cada unidade agenda a próxima ação em T + 10000/SPD; as regras puxam o alvo (100·%/SPD de AV)
-  const al = readRows("al", "Aliado"), bad = al.find((u) => u.adv && u.adv.err);
-  if (bad) { $("sim").innerHTML = `<span class="err">❌ ${esc(bad.name)}: ${esc(bad.adv.err)}</span>`; return; }
-  if (r.von + al.reduce((a, u) => a + (u.adv ? u.adv.von : 0), 0) > 1) { $("sim").innerHTML = `<span class="err">❌ Vonwacq só pode estar equipado em 1 personagem.</span>`; return; }
-  const U = [{ name: focusName(), spd: r.spd, k: 0, i: 0, slot: 0, S: r.S }];
-  al.forEach((u) => U.push({ name: u.name, spd: u.spd, k: 1, i: u.i, slot: u.i + 1, S: u.adv ? u.adv.S : 0 }));
-  readRows("in", "Inimigo").forEach((u) => U.push({ name: u.name, spd: u.spd, k: 2, i: u.i, slot: 10 + u.i, S: 0 }));
-  [...$("sm").querySelectorAll(".u")].forEach((d, i) => { const [a, b] = d.querySelectorAll("input"), ow = d.querySelector("select").value, v = Number(b.value); if (!(v > 0)) return; const o = ow === "" ? null : U.find((u) => u.slot === Number(ow)); if (ow !== "" && !o) return; U.push({ name: a.value.trim() || `Invocação ${i + 1}`, spd: o ? (o.spd * v) / 100 : v, k: 3, i, slot: 4 + i, S: 0, own: o ? o.slot : -1, pc: v }); });
-  U.forEach((u) => { u.base = u.spd; u.mods = []; });
-  U.forEach((u) => { u.next = Math.max(0, 10000 - 100 * u.S) / u.spd; u.n = 0; });
-  const ign = r.RL.rules.filter((ru) => (ru.a !== -2 && !U.some((u) => u.slot === ru.a)) || (ru.t !== -3 && !U.some((u) => u.slot === ru.t))).length;
-  const ev = [], avEv = [];
-  r.RL.rules.forEach((ru) => { if (ru.avs) ru.avs.forEach((x) => avEv.push({ av: x, ru, done: false })); });
-  avEv.sort((p, q) => p.av - q.av);
-  const nm = unitNames(), xtra = new Map(), RI = [...$("rules").querySelectorAll(".rl")];
-  const chg = (t, T) => { const s = Math.max(1, t.base * (1 + t.mods.reduce((a, m) => a + m.p, 0) / 100)), rem = (t.next - T) * t.spd; t.spd = s; t.next = T + rem / s; U.forEach((m) => { if (m.own === t.slot) { m.base = (t.spd * m.pc) / 100; chg(m, T); } }); };
-  const fire = (ru, T, src) => {
-    const ts = ru.t === -3 ? U.filter((u) => u.slot >= 0 && u.slot <= 3) : U.filter((u) => u.slot === ru.t); if (!ts.length) return;
-    if (ru.pct) ts.forEach((t) => { t.next = Math.max(T, t.next - (100 * ru.pct) / t.spd); });
-    if (ru.spd && ru.spd.length) ts.forEach((t) => { ru.spd.forEach((m) => t.mods.push({ p: m.p, left: m.n || 1e9 })); chg(t, T); });
-    if (ru.extra) ts.forEach((t) => xtra.set(t, (xtra.get(t) || 0) + ru.extra));
-    const what = [ru.pct ? (ru.pct > 0 ? `+${ru.pct}%` : `atraso ${-ru.pct}%`) : "", ...(ru.spd || []).map((m) => `SPD ${m.p > 0 ? "+" : ""}${m.p}%${m.n ? " x" + m.n : ""}`), ru.extra ? `+${ru.extra} extra` : ""].filter(Boolean).join(" ");
-    ev.push({ mark: true, av: T, ri: RI.indexOf(ru.el), text: `↳ ${ru.o >= 0 ? nm[ru.o] : src}: ${what} > ${ru.t === -3 ? "time todo" : ts[0].name}${ru.t !== -3 && ru.pct ? ` (age em ${ts[0].next.toFixed(1)} AV)` : ""}` });
-  };
-  const flush = (T) => { xtra.forEach((k, u) => { for (let j = 1; j <= Math.min(k, 8); j++) ev.push({ av: T, who: u.name, n: u.n, k: u.k, i: u.i, x: j }); }); xtra.clear(); };
-  let nAct = 0, guard = 0;
-  while (nAct < 250 && guard++ < 3000) {
-    let a = U[0]; for (const u of U) if (u.next < a.next - 1e-9) a = u;
-    const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= r.base + 1e-9);
-    if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); continue; }
-    if (a.next > r.base + 1e-9) break;
-    const T = a.next; a.n++; nAct++; ev.push({ av: T, who: a.name, n: a.n, k: a.k, i: a.i });
-    a.next = T + 10000 / a.spd;
-    if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
-    const mine = (ru) => ru.a === a.slot && (!ru.ns || ru.ns.has(a.n)), src = `${a.name} (${a.n}ª ação)`;
-    r.RL.rules.forEach((ru) => { if (mine(ru) && ru.w === "d") fire(ru, T, src); });
-    flush(T);
-    r.RL.rules.forEach((ru) => { if (mine(ru) && ru.w !== "d") fire(ru, T, src); });
-    avEv.forEach((x) => { if (!x.done && x.av <= T + 1e-9) { x.done = true; fire(x.ru, T, `no AV ${x.av}`); } });
-    flush(T);
-  }
+  const inp = buildInput(r);
+  if (inp.err) { $("sim").innerHTML = `<span class="err">❌ ${esc(inp.err)}</span>`; return; }
+  const sim = HSREngine.simulate(inp), U = sim.units, ev = sim.ev, ign = sim.ign;
   const cyc = (av) => (r.isAS ? 0 : av <= r.M.first ? 0 : Math.ceil((av - r.M.first) / 100));
   const lk = (e) => (e.k === 0 ? 0 : e.i + 1) + ":" + e.n;
   const uc = (u) => (u.k === 0 ? "#2563eb" : u.k === 1 ? ["#16a34a", "#d97706", "#9333ea"][u.i] : u.k === 2 ? "#dc2626" : "#0891b2");
@@ -241,9 +219,9 @@ function render() {
     if (e.mark) { h += `<tr class="mk"><td colspan="3">${esc(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
     const c = cyc(e.av);
     if (c !== last) { h += `<tr class="cy"><td colspan="3">${r.isAS ? `Até ${r.base} AV${r.hasAV ? "" : " (alcance da simulação)"}` : `${c + 1}º ciclo · até ${r.M.first + 100 * c} AV`}</td></tr>`; last = c; }
-    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>` : ""}</td></tr>`;
+    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>` : ""}</td></tr>`;
   });
-  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
+  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em 3 (máx. 5). Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
 }
 
 // ---- inimigos vindos de uma wiki (opcional): enemies.json ao lado deste arquivo ----
@@ -288,8 +266,8 @@ function readRules() {
     const g = (c) => d.querySelector("." + c), qa = g("q"), nn = g("n"), tt = g("t"), vv = g("v"), vtxt = vv.value.trim();
     if (!vtxt) continue;
     if (/vonwacq/i.test(vtxt)) return { err: "Vonwacq é avanço de início de luta: use o campo “início”." };
-    let pct = 0, extra = 0; const spdm = [];
-    for (const t of vtxt.split(/[\s+]+/).filter(Boolean)) { const m = t.match(/^extra(\d+)?$/i); if (m) { extra += m[1] ? Number(m[1]) : 1; continue; } const sm = t.match(/^spd(-?\d+(?:\.\d+)?)(?:x(\d+))?$/i); if (sm) { spdm.push({ p: Number(sm[1]), n: sm[2] ? Number(sm[2]) : 0 }); continue; } const x = atom(t); if (x === null) return { err: `Avanço inválido: ${t}` }; pct += x; }
+    let pct = 0, extra = 0, spDelta = 0; const spdm = [];
+    for (const t of vtxt.split(/[\s+]+/).filter(Boolean)) { const m = t.match(/^extra(\d+)?$/i); if (m) { extra += m[1] ? Number(m[1]) : 1; continue; } const pm = t.match(/^sp(-?\d+)$/i); if (pm) { spDelta += Number(pm[1]); continue; } const sm = t.match(/^spd(-?\d+(?:\.\d+)?)(?:x(\d+))?$/i); if (sm) { spdm.push({ p: Number(sm[1]), n: sm[2] ? Number(sm[2]) : 0 }); continue; } const x = atom(t); if (x === null) return { err: `Avanço inválido: ${t}` }; pct += x; }
     const og = g("o").value === "=" ? qa.value : g("o").value;
     if (/eagle/i.test(vtxt) && (tt.value === "team" || (og !== "av" && og !== tt.value))) return { err: "Eagle só avança quem o usa: origem e alvo precisam ser o mesmo personagem." };
     const T = tt.value === "team" ? -3 : Number(tt.value), O = g("o").value === "=" ? -1 : Number(g("o").value), W = g("w").value;
@@ -297,11 +275,11 @@ function readRules() {
     if (qa.value === "av") {
       const avs = ntxt.split(/[\s,;]+/).filter(Boolean).map(Number);
       if (!avs.length || avs.some((x) => !Number.isFinite(x) || x < 0)) return { err: "Informe o(s) AV da regra “No AV…” (ex.: 62.5 ou 62.5, 130)." };
-      out.rules.push({ a: -2, o: O, t: T, avs, pct, extra, spd: spdm, w: W, el: d }); out.other = true; continue;
+      out.rules.push({ a: -2, o: O, t: T, avs, pct, extra, sp: spDelta, spd: spdm, w: W, el: d }); out.other = true; continue;
     }
     if (ntxt && !/^(todas?|\*)$/i.test(ntxt)) { ns = new Set(); for (const p of ntxt.split(/[\s,]+/).filter(Boolean)) { const k = Number(p); if (!Number.isInteger(k) || k < 1) return { err: `Ação inválida: ${p}` }; ns.add(k); } }
     const a = Number(qa.value);
-    out.rules.push({ a, o: O, t: T, ns, pct, extra, spd: spdm, w: W, el: d });
+    out.rules.push({ a, o: O, t: T, ns, pct, extra, sp: spDelta, spd: spdm, w: W, el: d });
     if (a === 0 && (T === 0 || T === -3)) { for (let k = 1; k <= MAXF; k++) if (!ns || ns.has(k)) fwArr[k - 1] += pct; }
     if (!(a === 0 && T === 0) || spdm.length) out.other = true;
   }
@@ -429,6 +407,7 @@ fillS();
 syncMode();
 render();
 </script>
+<script src="need.js"></script>
 <script src="rin.js"></script>
 <script src="../extras.js"></script>
 </body>
