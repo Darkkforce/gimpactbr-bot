@@ -45,9 +45,9 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
 <h1>🏃 Velocidade e breakpoints — HSR</h1>
 
 <div class="card">
-  <h2 style="margin-top:0">⚙️ Modo de jogo</h2>
+  <h2 style="margin-top:0">⚙️ Modo / ferramenta</h2>
   <div class="row">
-    <div><label for="modo">Modo</label><select id="modo"><option value="moc">Memory of Chaos</option><option value="pf">Pure Fiction</option><option value="aa">Anomaly Arbitration</option><option value="as">Apocalyptic Shadow</option></select></div>
+    <div><label for="modo">Modo</label><select id="modo"><option value="moc">Memory of Chaos</option><option value="pf">Pure Fiction</option><option value="aa">Anomaly Arbitration</option><option value="as">Apocalyptic Shadow</option><option value="rin">🔧 Tuning Rin × Sparkle</option></select></div>
     <div><label for="ciclos" id="clab">Ciclos</label><input id="ciclos" type="number" inputmode="numeric" min="0" placeholder="1º"></div>
   </div>
 </div>
@@ -170,6 +170,7 @@ const readRows = (id, pre) => [...$(id).querySelectorAll(".u")].map((d, i) => {
 }).filter(Boolean);
 
 function render() {
+  if ($("modo").value === "rin") return; // modo "Tuning": a interface é do rin.js
   refreshSel();
   const r = compute();
   if (r.err) { $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return; }

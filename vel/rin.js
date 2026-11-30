@@ -109,7 +109,7 @@ const fld = (l, h) => `<div><label>${l}</label>${h}</div>`;
 const num = (id, v) => `<input id="${id}" type="number" inputmode="decimal" step="any" value="${v}">`;
 const YN = ["Sim", "Não"], LCS = ["DDD S5", "DDD S4", "DDD S3", "DDD S2", "DDD S1", "Sunday LC", "Outro"];
 const card = document.createElement("div"); card.className = "card";
-card.innerHTML = `<h2 style="margin-top:0">🔧 Tuning Rin × Sparkle</h2>
+card.innerHTML = `<h2 style="margin-top:0">⚙️ Parâmetros</h2>
 <div class="hint">Mínima SPD da Rin (fora de batalha) p/ manter Archer › Rin › Archer. Premissas: Rin com +20% SPD o tempo todo; Sparkle usa ult no turno do Archer; DDD/Eagle procam a cada 3 turnos (Sunday LC: 2).</div>
 <div class="row">${fld("AV (vírgula)", `<input id="rn_av" value="300, 500">`)}${fld("Archer SPD", num("rn_a", 105))}</div>
 <div class="row">${fld("Sparkle SPD (fora de batalha)", num("rn_s", 177))}${fld("Light Cone", sel("rn_lc", LCS, "DDD S5"))}</div>
@@ -121,7 +121,22 @@ card.innerHTML = `<h2 style="margin-top:0">🔧 Tuning Rin × Sparkle</h2>
 <div class="row">${fld("AV", `<input id="rn_av2" type="number" value="500">`)}${fld("Ações do Archer", num("rn_t", 10))}</div>
 <button class="add" id="rn_go2" type="button">Calcular SPD da Sparkle</button>
 <div id="rn_out2"></div>`;
-$("res").after(card);
+// vira um "modo": escolher "Tuning Rin × Sparkle" no seletor esconde a calculadora normal
+const modo = $("modo"), h1 = document.querySelector("h1"), h1txt = h1.textContent, cic = $("ciclos").parentElement;
+const keep = new Set([card, h1, modo.closest(".card"), $("vg")]);
+const others = [...document.body.children].filter((e) => e.tagName !== "SCRIPT" && !keep.has(e));
+modo.closest(".card").after(card);
+function sync() {
+  const on = modo.value === "rin";
+  others.forEach((e) => { e.style.display = on ? "none" : ""; });
+  cic.style.display = on ? "none" : "";
+  card.style.display = on ? "" : "none";
+  h1.textContent = on ? "🔧 Tuning Rin × Sparkle — HSR" : h1txt;
+  if (!on && typeof render === "function") render();
+}
+modo.addEventListener("change", sync);
+if (new URLSearchParams(location.search).get("m") === "rin") modo.value = "rin"; // link direto: ?m=rin
+sync();
 
 const SK = "hsrvel.rin", ids = [...card.querySelectorAll("input,select")].map((e) => e.id);
 try { const s = JSON.parse(localStorage.getItem(SK) || "{}"); ids.forEach((i) => { if (s[i] != null) $(i).value = s[i]; }); } catch (e) {}
