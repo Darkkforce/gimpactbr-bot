@@ -1,0 +1,23 @@
+// node vel/rin.test.js — regressão contra o notebook original (valores gerados com o Python do notebook)
+const assert = require("assert"), { run, grid } = require("./rin.js");
+const B = { sparkleSpd: 177, e1: false, eagle: true, lc: "DDD S5", vonw: false, archerSpd: 105, archerDdd: true, perm: 0, fail: 0, avs: [300, 500] };
+// [override, [turnos Archer, turnos Rin, ótima, máxima] por AV]   (máxima: tolerância 0.011 — o Python acumula float)
+const cases = [
+  [{}, [[6, 5, 145.16, 156.60], [10, 9, 156.37, 156.60]]],
+  [{ e1: true }, [[6, 5, 159.33, 171.75], [11, 9, 155.21, 179.60]]],
+  [{ lc: "Sunday LC" }, [[5, 4, 136.94, 156.60], [10, 8, 139.73, 179.60]]],
+  [{ archerDdd: false }, [[6, 5, 149.33, 156.60], [10, 8, 144.53, 179.60]]],
+  [{ fail: 1 }, [[6, 4, 103.72, 179.60], [10, 8, 132.86, 179.60]]],
+  [{ vonw: true }, [[6, 5, 155.80, 179.60], [11, 10, 167.57, 179.60]]],
+  [{ eagle: false }, [[5, 4, 118.39, 156.60], [9, 8, 138.13, 156.60]]],
+];
+for (const [o, exp] of cases) run({ ...B, ...o }).forEach((r, i) => {
+  const [a, t, opt, max] = exp[i], tag = JSON.stringify(o) + " " + r.av + "AV";
+  assert.strictEqual(r.archerTurns, a, tag); assert.strictEqual(r.rinTurns, t, tag);
+  assert(Math.abs(r.opt - opt) < 0.011, tag + " opt " + r.opt); assert(Math.abs(r.max - max) < 0.011, tag + " max " + r.max);
+});
+// o mapa precisa concordar com o cálculo direto (500 AV: Rin 156.5 vale com 0 falhas; 100 não vale)
+const g = grid({ ...B }, { av: 500, sr: 0, rMin: 156.5, rMax: 156.5, rStep: 1 });
+assert.strictEqual(g.rows[0].cells[0], 0);
+assert.strictEqual(grid({ ...B }, { av: 500, sr: 0, rMin: 100, rMax: 100, rStep: 1 }).rows[0].cells[0], -1);
+console.log("ok —", cases.length * 2 + 2, "verificações");

@@ -4,8 +4,8 @@ const DDD = { "DDD S1": 1600, "DDD S2": 1800, "DDD S3": 2000, "DDD S4": 2200, "D
 const last = (a) => a[a.length - 1];
 
 function cfg(p) {
-  const every = p.lc === "Sunday LC" ? 2 : 3;
-  return { ...p, ddd: DDD[p.lc] || 0, isDDD: p.lc.startsWith("DDD"), proc: (t) => (t - 1) % every === 0,
+  const every = p.every || (p.lc === "Sunday LC" ? 2 : 3);
+  return { ...p, rinBuff: p.rinBuff ?? 20.4, aa: p.aa ?? 50, ddd: DDD[p.lc] || 0, isDDD: p.lc.startsWith("DDD"), proc: (t) => (t - 1) % every === 0,
     eagle: p.eagle ? 2500 : 0, sSpd: p.sparkleSpd + (p.e1 ? 15.15 : 0) + p.perm * 101, aSpd: p.archerSpd + p.perm * 105 };
 }
 
@@ -16,7 +16,7 @@ function core(c, sSpd, done) {
   while (!done(aav) && g++ < 5000) {
     if (sn <= an) {
       st++; sav.push(sn);
-      an = Math.max(sn, an - 5000 / c.aSpd);
+      an = Math.max(sn, an - (c.aa * 100) / c.aSpd);
       const pr = c.isDDD && c.proc(st);
       if (pr && c.archerDdd) { ap += c.ddd; dav.push(an); }
       if (pr) sp += c.ddd;
@@ -29,7 +29,7 @@ function core(c, sSpd, done) {
 
 // Rin (buff de +20,4 SPD sempre ativo) precisa ficar entre dois turnos do Archer
 function rinSim(c, spd, target, dav, aav) {
-  const v = spd + 20.4, out = []; let idx = 0, n = 0, next = 10000 / v;
+  const v = spd + c.rinBuff, out = []; let idx = 0, n = 0, next = 10000 / v;
   while (n < target) {
     while (idx < dav.length) { if (next < dav[idx]) break; next = Math.max(dav[idx], next - c.ddd / v); idx++; }
     n++; out.push(next);
@@ -49,7 +49,7 @@ function run(p) {
     let list = [], fail = 0, target = 0;
     for (let f = p.fail; f <= aav.length - 1 && !list.length; f++) {
       target = aav.length - 1 - f; if (target < 1) break;
-      for (let k = 10200; k / 100 + 20.4 < 200; k++) if (rinSim(c, k / 100, target, dav, aav)) list.push(k / 100);
+      for (let k = 10200; k / 100 + c.rinBuff < 200; k++) if (rinSim(c, k / 100, target, dav, aav)) list.push(k / 100);
       if (list.length) fail = f;
     }
     if (!list.length) { r.err = "Nenhuma SPD da Rin viável nesse AV."; res.push(r); continue; }
@@ -78,6 +78,19 @@ function run(p) {
   return res;
 }
 
+// mapa: para cada SPD da Sparkle (linhas) × SPD da Rin (colunas) -> menor nº de falhas (0..2) ou -1
+function grid(p, o) {
+  const cols = [], rows = [];
+  for (let r = o.rMin; r <= o.rMax + 1e-9; r += o.rStep) cols.push(Math.round(r * 100) / 100);
+  for (let s = p.sparkleSpd - o.sr; s <= p.sparkleSpd + o.sr + 1e-9; s++) {
+    const c = cfg({ ...p, sparkleSpd: s }), k = core(c, c.sSpd, (a) => last(a) >= o.av), dav = k.dav;
+    const aav = k.aav.filter((x) => x <= o.av); aav.shift();
+    const cells = cols.map((r) => { for (let f = 0; f <= 2; f++) { const t = aav.length - 1 - f; if (t < 1) break; if (rinSim(c, r + p.perm * 102, t, dav, aav)) return f; } return -1; });
+    rows.push({ s, turns: aav.length, cells });
+  }
+  return { cols, rows };
+}
+
 // SPD mínima da Sparkle para o Archer ter N ações em X AV
 function need(p) {
   const c = cfg({ ...p, perm: 0 });
@@ -99,7 +112,7 @@ function need(p) {
   return { err: "Nenhuma SPD da Sparkle encontrada (< 1000)." };
 }
 
-if (typeof module !== "undefined") module.exports = { run, need };
+if (typeof module !== "undefined") module.exports = { run, need, grid };
 if (typeof document === "undefined") return;
 
 // ---------------- UI ----------------
@@ -115,12 +128,19 @@ card.innerHTML = `<h2 style="margin-top:0">⚙️ Parâmetros</h2>
 <div class="row">${fld("Sparkle SPD (fora de batalha)", num("rn_s", 177))}${fld("Light Cone", sel("rn_lc", LCS, "DDD S5"))}</div>
 <div class="row">${fld("Sparkle E1", sel("rn_e1", YN, "Não"))}${fld("Eagle", sel("rn_eg", YN, "Sim"))}${fld("Vonwacq", sel("rn_vw", YN, "Não"))}</div>
 <div class="row">${fld("Falhas esperadas", sel("rn_f", ["0", "1", "2"], "0"))}${fld("Buff/debuff permanente (fração, ex.: 0.1)", num("rn_p", 0))}${fld("1 flecha antes da ult", sel("rn_ar", YN, "Sim"))}</div>
+<div class="row">${fld("Buff SPD da Rin (+SPD)", num("rn_rb", 20.4))}${fld("Avanço Sparkle→Archer %", num("rn_aa", 50))}${fld("Proc DDD/Eagle a cada N (0 = auto)", num("rn_ev", 0))}</div>
 <button class="add" id="rn_go" type="button">Calcular SPD da Rin</button>
 <div id="rn_out"></div>
 <h2>Sparkle necessária p/ N ações do Archer</h2>
 <div class="row">${fld("AV", `<input id="rn_av2" type="number" value="500">`)}${fld("Ações do Archer", num("rn_t", 10))}</div>
 <button class="add" id="rn_go2" type="button">Calcular SPD da Sparkle</button>
-<div id="rn_out2"></div>`;
+<div id="rn_out2"></div>
+<h2>Mapa Sparkle × Rin</h2>
+<div class="hint">Linhas: SPD da Sparkle (A = ações do Archer). Colunas: SPD da Rin, 1 por coluna. Verde = sem falhas · âmbar = 1 · laranja = 2 · cinza = inviável. Toque numa célula para ver os valores.</div>
+<div class="row">${fld("AV do mapa", num("rn_av3", 500))}${fld("Sparkle ± ", num("rn_sr", 12))}${fld("Rin mín", num("rn_r0", 110))}${fld("Rin máx", num("rn_r1", 180))}</div>
+<button class="add" id="rn_go3" type="button">Gerar mapa</button>
+<div id="rn_cell" class="hint"></div><div class="wrap" id="rn_out3"></div>
+<div class="row" style="margin-top:8px"><button class="add" id="rn_sh" type="button">🔗 Copiar link</button><button class="add" id="rn_sc" type="button">📋 Copiar código</button></div>`;
 // vira um "modo": escolher "Tuning Rin × Sparkle" no seletor esconde a calculadora normal
 const modo = $("modo"), h1 = document.querySelector("h1"), h1txt = h1.textContent, cic = $("ciclos").parentElement;
 const keep = new Set([card, h1, modo.closest(".card"), $("vg")]);
@@ -135,7 +155,8 @@ function sync() {
   if (!on && typeof render === "function") render();
 }
 modo.addEventListener("change", sync);
-if (new URLSearchParams(location.search).get("m") === "rin") modo.value = "rin"; // link direto: ?m=rin
+const _q = new URLSearchParams(location.search), _tg = window.Telegram && Telegram.WebApp, _sp = (_tg && _tg.initDataUnsafe && _tg.initDataUnsafe.start_param) || "";
+if (_q.get("m") === "rin" || _q.get("r") || /^rin-/.test(_sp)) modo.value = "rin"; // link direto: ?m=rin  ou  ?r=<código>
 sync();
 
 const SK = "hsrvel.rin", ids = [...card.querySelectorAll("input,select")].map((e) => e.id);
@@ -144,7 +165,7 @@ const save = () => { try { localStorage.setItem(SK, JSON.stringify(Object.fromEn
 const n = (id) => Number(String($(id).value).replace(",", "."));
 const yn = (id) => $(id).value === "Sim";
 const base = () => ({ sparkleSpd: n("rn_s"), e1: yn("rn_e1"), eagle: yn("rn_eg"), lc: $("rn_lc").value === "Outro" ? "Other" : $("rn_lc").value,
-  vonw: yn("rn_vw"), archerSpd: n("rn_a"), archerDdd: yn("rn_ar") });
+  vonw: yn("rn_vw"), archerSpd: n("rn_a"), archerDdd: yn("rn_ar"), rinBuff: n("rn_rb") || 20.4, aa: n("rn_aa") || 50, every: n("rn_ev") || 0 });
 const pre = (l) => `<details><summary class="hint">Ordem de ações</summary><pre style="font-size:11px;overflow-x:auto;margin:4px 0">${l.join("\n")}</pre></details>`;
 
 $("rn_go").onclick = () => {
@@ -164,4 +185,26 @@ $("rn_go2").onclick = () => {
   $("rn_out2").innerHTML = r.err ? `<span class="err">❌ ${r.err}</span>` :
     `<div class="big">🎯 Sparkle ≥ ${r.spd.toFixed(2)} SPD <span class="pt">(fora de batalha)</span></div><div class="hint">Archer: ${r.turns} ações em ${n("rn_av2")} AV</div>${pre(r.log)}`;
 };
+// aplica código vindo do link / start_param (sobrescreve o salvo no aparelho)
+const enc = (t) => btoa(unescape(encodeURIComponent(t))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const dec = (t) => decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/_/g, "/"))));
+const state = () => enc(JSON.stringify(ids.map((i) => $(i).value)));
+const lk = _q.get("r") || (/^rin-/.test(_sp) ? _sp.slice(4) : "");
+if (lk) { try { JSON.parse(dec(lk)).forEach((v, i) => { if (ids[i] && v != null) $(ids[i]).value = v; }); } catch (e) {} }
+const copy = (t, b) => { const o = b.textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = "✅ Copiado"; }).catch(() => { prompt("Copie:", t); }).finally(() => setTimeout(() => { b.textContent = o; }, 2000)); };
+$("rn_sh").onclick = () => copy(location.origin + location.pathname + "?m=rin&r=" + state(), $("rn_sh"));
+$("rn_sc").onclick = () => copy("rin-" + state(), $("rn_sc"));
+
+// mapa de calor
+const COL = ["#16a34a", "#f59e0b", "#ea580c"];
+$("rn_go3").onclick = () => {
+  save(); const r0 = n("rn_r0"), r1 = Math.min(n("rn_r1"), r0 + 200), sr = Math.min(Math.max(n("rn_sr"), 0), 40);
+  if (!(r1 >= r0) || !(n("rn_av3") > 0) || !(n("rn_s") > 0)) { $("rn_out3").innerHTML = `<span class="err">❌ Valores inválidos.</span>`; return; }
+  const g = grid({ ...base(), perm: n("rn_p") || 0 }, { av: n("rn_av3"), sr, rMin: r0, rMax: r1, rStep: 1 }), cur = n("rn_s");
+  $("rn_out3").innerHTML = `<table style="width:auto;border-collapse:collapse;font-size:10px">${g.rows.map((r) =>
+    `<tr><td style="padding:0 6px 0 0;${r.s === cur ? "font-weight:700;color:var(--btn)" : ""}">${r.s}<span class="pt">A${r.turns}</span></td>${r.cells.map((f, i) =>
+      `<td data-s="${r.s}" data-r="${g.cols[i]}" data-f="${f}" style="padding:0;min-width:7px;height:10px;background:${f < 0 ? "var(--line)" : COL[f]};border:1px solid var(--bg)"></td>`).join("")}</tr>`).join("")}</table>
+    <div class="hint">Rin ${g.cols[0]} → ${last(g.cols)}</div>`;
+};
+$("rn_out3").onclick = (e) => { const t = e.target.closest("td[data-f]"); if (t) $("rn_cell").textContent = `Sparkle ${t.dataset.s} · Rin ${t.dataset.r} → ${t.dataset.f < 0 ? "inviável" : t.dataset.f + " falha(s)"}`; };
 })();

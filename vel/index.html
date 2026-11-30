@@ -399,7 +399,7 @@ $("sm").addEventListener("input", render); $("sm").addEventListener("change", re
 (function init() {
   const q = new URLSearchParams(location.search); let m = q.get("m"), s = q.get("s"), c = q.get("c"), f = q.get("f"), ii = q.get("i");
   const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
-  if (sp && !s) { const [a, b, d, e, g] = sp.split("_"); m = a; s = b; c = d; ii = g ? g.split("-").join(",") : ""; f = e ? e.replace(/p/g, "+").split("-").join(",") : ""; }
+  if (sp && !s && !/^rin-/.test(sp)) { const [a, b, d, e, g] = sp.split("_"); m = a; s = b; c = d; ii = g ? g.split("-").join(",") : ""; f = e ? e.replace(/p/g, "+").split("-").join(",") : ""; }
   if (m && MODES[m]) $("modo").value = m;
   if (s) $("spd").value = s;
   if (q.get("n")) $("nome").value = q.get("n").slice(0, 20);
