@@ -20,4 +20,8 @@ for (const [o, exp] of cases) run({ ...B, ...o }).forEach((r, i) => {
 const g = grid({ ...B }, { av: 500, sr: 0, rMin: 156.5, rMax: 156.5, rStep: 1 });
 assert.strictEqual(g.rows[0].cells[0], 0);
 assert.strictEqual(grid({ ...B }, { av: 500, sr: 0, rMin: 100, rMax: 100, rStep: 1 }).rows[0].cells[0], -1);
-console.log("ok —", cases.length * 2 + 2, "verificações");
+// cenário gerado p/ o simulador (conferido contra o simulador real via jsdom: ordem de Sparkle, Archer e Rin idêntica)
+const st = run(B)[1].state;
+assert.strictEqual(st.m, "as"); assert.strictEqual(st.c, "500"); assert.strictEqual(st.a[1][0], "Rin");
+assert.deepStrictEqual(st.r.filter((x) => x[4] === "d").map((x) => x[1] + ">" + x[3]), ["1>1", "1>2", "4>1", "4>2", "7>1", "7>2", "10>1", "10>2"]);
+console.log("ok —", cases.length * 2 + 5, "verificações");
