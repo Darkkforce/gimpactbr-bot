@@ -170,8 +170,8 @@ ${help("📊 Como ler o resultado", [
 ["▶ Reproduzir no simulador", "monta esse cenário no simulador de turnos (modo Apocalyptic Shadow) para você ajustar inimigos e regras. Substitui o cenário atual, por isso pede confirmação."]])}
 <h2>Sparkle necessária p/ N ações do Archer</h2>
 <div class="hint"><b>O que responde:</b> qual a menor SPD (fora de batalha) da Sparkle para o Archer completar o número de ações pedido até o AV escolhido. Usa Archer SPD, E1, LC, Eagle, Vonwacq e as premissas do card acima. Não considera a Rin nem o buff permanente.</div>
-${help("📖 Campos", [["Sparkle E1", "é o mesmo campo do primeiro card (mudar um muda o outro). Com E1 a Sparkle ganha +15,15 de SPD em batalha, então a SPD pedida abaixo já vem descontando isso."], ["AV", "limite de AV da luta."], ["Ações do Archer", "quantas ações o Archer precisa ter feito até esse AV. O resultado traz também a ordem de ações da Sparkle e do Archer."]])}
-<div class="row">${fld("Sparkle E1", sel("rn_e1b", YN, "Não"))}${fld("AV", `<input id="rn_av2" type="number" value="500">`)}${fld("Ações do Archer", num("rn_t", 10))}</div>
+${help("📖 Campos", [["AV", "limite de AV da luta."], ["Ações do Archer", "quantas ações o Archer precisa ter feito até esse AV. O resultado traz também a ordem de ações da Sparkle e do Archer."]])}
+<div class="row">${fld("AV", `<input id="rn_av2" type="number" value="500">`)}${fld("Ações do Archer", num("rn_t", 10))}</div>
 <button class="add" id="rn_go2" type="button">Calcular SPD da Sparkle</button>
 <div id="rn_out2"></div>
 <h2>Mapa Sparkle × Rin</h2>
@@ -237,10 +237,6 @@ const dec = (t) => decodeURIComponent(escape(atob(t.replace(/-/g, "+").replace(/
 const state = () => enc(JSON.stringify(ids.map((i) => $(i).value)));
 const lk = _q.get("r") || (/^rin-/.test(_sp) ? _sp.slice(4) : "");
 if (lk) { try { JSON.parse(dec(lk)).forEach((v, i) => { if (ids[i] && v != null) $(ids[i]).value = v; }); } catch (e) {} }
-// E1 aparece em dois cards: mantém os dois campos iguais
-$("rn_e1b").value = $("rn_e1").value;
-$("rn_e1").addEventListener("change", () => { $("rn_e1b").value = $("rn_e1").value; });
-$("rn_e1b").addEventListener("change", () => { $("rn_e1").value = $("rn_e1b").value; });
 const copy = (t, b) => { const o = b.textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = "✅ Copiado"; }).catch(() => { prompt("Copie:", t); }).finally(() => setTimeout(() => { b.textContent = o; }, 2000)); };
 $("rn_sh").onclick = () => copy(location.origin + location.pathname + "?m=rin&r=" + state(), $("rn_sh"));
 $("rn_sc").onclick = () => copy("rin-" + state(), $("rn_sc"));
