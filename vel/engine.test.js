@@ -67,7 +67,7 @@ r2 = simulate({ units: [{ ...T3[0], spd: 400 }, { ...T3[1], spd: 100 }], rules: 
 assert.deepStrictEqual(sps(r2, "Sparkle").slice(0, 2), [2, 4]);
 // Rin: Skill aprimorada (SP ≥ 7) gasta SP até sobrar 2; abaixo disso é a Skill normal (−1)
 const rinOnly = (st) => simulate(kin({ "2:1": "S" }, [{ slot: 2, kit: kit("rin") }], { sp: { start: st, max: 5 } }));
-assert.deepStrictEqual([sps(rinOnly(9), "Rin")[0], sps(rinOnly(5), "Rin")[0]], [2, 4]);
+assert.deepStrictEqual([sps(rinOnly(9), "Rin")[0], sps(rinOnly(5), "Rin")[0]], [2, 2]);   // com 20 de Gem (≥ 15) a Skill já é aprimorada: gasta SP até sobrar 2
 // Sparkle (Novaflare): Ult +6 · excesso guardado (até 10) · volta quando o turno de um aliado termina abaixo do limite
 const sk2 = (st, labels, o) => simulate({ units: [{ name: "Sparkle", spd: 400, k: 0, i: 0, slot: 0, S: 0 }, { name: "Ali", spd: 300, k: 1, i: 0, slot: 1, S: 0 }, { name: "E", spd: 10, k: 2, i: 0, slot: 10, S: 0 }],
   rules: [], base: 150, names: [], labels, kits: [{ slot: 0, kit: kit("sparkle", o || 0) }], sp: { start: st, max: 5 } });
@@ -125,4 +125,26 @@ assert.strictEqual(resolve("sparkle", 1, false, "always").spdBuff.pct, 15); asse
 assert.strictEqual(resolve("sparkle", 1, false, "off").spdBuff, undefined);
 const spk = (e, mode) => avs(simulate({ units: [{ name: "A", spd: 153.3, k: 0, i: 0, slot: 0, S: 0 }, { name: "E", spd: 1, k: 2, i: 0, slot: 10, S: 0 }], rules: [], base: 100, names: [], labels: {}, kits: [{ slot: 0, kit: resolve("sparkle", e, false, mode) }] }));
 near(spk(0, "always")[0], 10000 / 153.3, "Sparkle E0"); near(spk(1, "always")[0], 10000 / 168.45, "Sparkle E1 = 168,45"); near(spk(1, "off")[0], 10000 / 153.3, "E1 com buff desligado");
-console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD · E1 da Sparkle");
+// ---------- Gem Energy da Rin ----------
+const gems = (s) => act(s, "Rin").map((x) => x.gem);
+const RK = (tech) => [{ slot: 2, kit: resolve("rin", 0, !!tech, "always") }];
+assert.strictEqual(resolve("rin", 0, false, "always").gem.start, 20); assert.strictEqual(resolve("rin", 0, true, "always").gem.start, 30);
+// SP 5, Gem 20: Skill aprimorada → gasta 3 SP (5→2), +2 Gem por SP = 26, depois 3 Gem por repetição (8×) → sobra 2
+let g = simulate(kin({ "2:1": "S", "2:2": "S" }, RK(), { sp: { start: 5, max: 5 } }));
+assert.deepStrictEqual([sps(g, "Rin")[0], gems(g)[0]], [2, 2]);
+assert.deepStrictEqual([sps(g, "Rin")[1], gems(g)[1]], [1, 3]);   // Gem 2 < 15 e SP 2 < 7: Skill normal (−1 SP → +1 Gem)
+g = simulate(kin({ "2:1": "S" }, RK(true), { sp: { start: 5, max: 5 } }));   // Técnica: 30 +6 = 36 → 12 repetições → 0
+assert.deepStrictEqual([sps(g, "Rin")[0], gems(g)[0]], [2, 0]);
+g = simulate(kin({ "2:1": "U" }, RK()));                                      // Ult: SP +1 (→ +1 Gem) e +12 Gem: 20 + 1 + 12
+assert.strictEqual(gems(g)[0], 33);
+g = simulate(kin({ "1:1": "B", "2:1": "B" }, [{ slot: 1, kit: kit("archer") }, { slot: 2, kit: kit("rin") }]));   // SP de outros aliados também conta: Archer B (+1), Rin B (+1) e ataque extra (+1)
+assert.strictEqual(gems(g)[0], 23);
+// ---------- E6 do Archer: +1 SP no início do turno ----------
+assert.strictEqual(resolve("archer", 5).turnStart, undefined); assert.strictEqual(resolve("archer", 6).turnStart, 1);
+const ar6 = (e) => simulate(kin({ "1:1": "S" }, [{ slot: 1, kit: resolve("archer", e) }]));
+assert.deepStrictEqual([sps(ar6(0), "Archer")[0], sps(ar6(6), "Archer")[0]], [1, 2]);   // 3−2 = 1 · com E6: 3+1−2 = 2
+assert(ar6(6).ev.some((x) => x.mark && /\+1 SP no início do turno/.test(x.text)));
+// ---------- SPD em batalha no início ----------
+const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
+assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados
+console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD · E1 da Sparkle · Gem Energy · E6");

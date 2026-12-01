@@ -6,6 +6,7 @@
 <title>Velocidade e simulação — HSR</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
+.off{display:none!important}   /* card de regras escondido: edição pela linha do tempo (＋ ✎ ✖) */
 :root{--bg:var(--tg-theme-bg-color,#fff);--fg:var(--tg-theme-text-color,#1c1c1e);--hint:var(--tg-theme-hint-color,#6b7280);--card:var(--tg-theme-secondary-bg-color,#f3f4f6);--btn:var(--tg-theme-button-color,#2563eb);--btnfg:var(--tg-theme-button-text-color,#fff);--line:color-mix(in srgb,var(--hint) 28%,transparent)}
 @media(prefers-color-scheme:dark){:root{--bg:var(--tg-theme-bg-color,#17181c);--fg:var(--tg-theme-text-color,#f3f4f6);--hint:var(--tg-theme-hint-color,#9ca3af);--card:var(--tg-theme-secondary-bg-color,#23252b)}}
 *{box-sizing:border-box}
@@ -63,14 +64,14 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
   <div class="chips" id="chipsIni"></div>
 </div>
 
-<div class="card">
+<div class="card off" id="rulesCard">
   <h2 style="margin-top:0">⏩ Avanços durante a luta</h2>
   <label>Quando alguém agir, avança alguém</label>
   <div id="rules"></div>
   <div class="hint" style="margin-top:3px">Atalhos entram no último “valor” tocado; valores se somam (eagle+ddd5). Use extra4 para turnos extras, sp4 / sp-1 para dar ou gastar SP, -20 para atrasar e spd20x2 para SPD +20% por 2 ações. “Durante o turno” acontece logo após a ação, antes dos turnos extras; “após o turno”, depois de tudo. Toque em ＋ numa ação da simulação para criar uma regra ali.</div>
   <div id="chips"></div>
-  <div id="warn"></div>
 </div>
+<div id="warn"></div>
 
 <div class="card" id="res"></div>
 
@@ -82,6 +83,7 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
       <div id="dbrow" hidden><select id="dbsel"></select><button class="add" id="dbadd" type="button">+ adicionar</button></div></div>
   </div>
   <label>Invocações — nome, SPD (ou % da SPD do dono) e dono</label><div id="sm"></div>
+  <div class="hint" style="margin:6px 0 0">Para criar um avanço, atraso, turno extra ou SP numa ação, toque em <b>＋</b> ao lado dela (✎ edita, ✖ remove). Valores: eagle, ddd1–5, extra4, sp4 / sp-1, -20 (atraso), spd20x2.</div>
   <div class="wrap" id="sim"></div>
 </div>
 <div class="row"><button class="add" id="share" type="button">🔗 Copiar link</button><button class="add" id="shcode" type="button">📋 Copiar código</button></div>
@@ -122,7 +124,7 @@ function compute() {
   const M = MODES[$("modo").value], spd = Number($("spd").value);
   const isAS = $("modo").value === "as";
   const hasC = $("ciclos").value.trim() !== "", cIn = hasC ? Number($("ciclos").value) : 1;
-  const RL = readRules(); if (RL.err) return { err: RL.err }; const toks = [];
+  const RL = readRules(); if (RL.err) return { err: RL.err, rules: true }; const toks = [];
   if (vonCount(toks) > 0) return { err: "Vonwacq é avanço de início de luta: use o campo “Avanço no início da luta”." };
   const itoks = $("ini").value.trim().split(/[\s+]+/).filter(Boolean);
   if (itoks.filter((t) => /^vonwacq$/i.test(t)).length > 1) return { err: "Vonwacq só pode estar equipado em 1 personagem." };
@@ -170,6 +172,7 @@ const readRows = (id, pre) => [...$(id).querySelectorAll(".u")].map((d, i) => {
   return s > 0 ? { name: a.value.trim() || `${pre} ${i + 1}`, spd: s, i, adv: c ? advOf(c.value, "") : null } : null;
 }).filter(Boolean);
 
+let rulesAuto = false;   // o card de regras foi reaberto por causa de um erro e volta a se esconder quando o erro some
 // lê a tela e monta a entrada do motor (usado pela simulação e pela calculadora de SPD necessária)
 function buildInput(r0) {
   const r = r0 || compute(); if (r.err) return { err: r.err };
@@ -188,7 +191,11 @@ function render() {
   if ($("modo").value === "rin") return; // modo "Tuning": a interface é do rin.js
   refreshSel();
   const r = compute();
-  if (r.err) { $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return; }
+  if (r.err) {
+    if (r.rules) { $("rulesCard").classList.remove("off"); rulesAuto = true; }
+    $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>${r.rules ? `<div class="hint">Corrija na caixa “Avanços durante a luta”, acima.</div>` : ""}`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return;
+  }
+  if (rulesAuto) { $("rulesCard").classList.add("off"); rulesAuto = false; }
   $("meRow").textContent = `${focusName()} — ${r.spd} SPD`;
   $("warn").innerHTML = r.RL.other ? `<div class="warn">ℹ️ Avanços que envolvem outras unidades, ou disparados por AV, só entram na simulação; as ações garantidas consideram apenas os avanços do personagem foco nele mesmo.</div>` : "";
   const semAV = r.isAS && !r.hasAV; // Apocalyptic Shadow sem AV limite: só mostra o AV de cada ação
@@ -219,9 +226,9 @@ function render() {
     if (e.mark) { h += `<tr class="mk"><td colspan="3">${esc(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
     const c = cyc(e.av);
     if (c !== last) { h += `<tr class="cy"><td colspan="3">${r.isAS ? `Até ${r.base} AV${r.hasAV ? "" : " (alcance da simulação)"}` : `${c + 1}º ciclo · até ${r.M.first + 100 * c} AV`}</td></tr>`; last = c; }
-    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>${sim.hasUlt ? `<button class="lb ub" type="button" data-k="${lk(e)}" title="Ult da Sparkle neste turno: ⚡1 = depois da 1ª flecha · ⚡0 = antes de gastar SP" style="${HSRKits.ults[lk(e)] === undefined ? "opacity:.4" : ""}">⚡${HSRKits.ults[lk(e)] === undefined ? "" : HSRKits.ults[lk(e)]}</button>` : ""}` : ""}</td></tr>`;
+    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.gem !== undefined ? ` <span class="pt">💎${e.gem}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>${sim.hasUlt ? `<button class="lb ub" type="button" data-k="${lk(e)}" title="Ult da Sparkle neste turno: ⚡1 = depois da 1ª flecha · ⚡0 = antes de gastar SP" style="${HSRKits.ults[lk(e)] === undefined ? "opacity:.4" : ""}">⚡${HSRKits.ults[lk(e)] === undefined ? "" : HSRKits.ults[lk(e)]}</button>` : ""}` : ""}</td></tr>`;
   });
-  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação; os kits mudam esses valores). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
+  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação; os kits mudam esses valores). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.${sim.hasGem ? " 💎 = Gem Energy da Rin." : ""}</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div><div class="hint" style="margin-top:4px">🏃 SPD em batalha (início): ${esc(sim.spdStart.map((u) => `${u.name} ${Math.round(u.spd * 100) / 100}`).join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
 }
 
 // ---- inimigos vindos de uma wiki (opcional): enemies.json ao lado deste arquivo ----

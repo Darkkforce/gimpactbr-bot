@@ -50,8 +50,11 @@ function toSim(c, av, nSav, k, rinSpd) {
   }
   for (const v in grp) R.push(["0", grp[v].join(","), "=", "0", "a", v]);
   k.dst.forEach((st, i) => { if (st <= nSav) for (const t of ["1", "2"]) R.push(["1", String(k.dn[i]), "=", t, "d", lv]); }); // DDD no turno do Archer → Archer e Rin
+  const L = {}, Uu = {};   // rótulos de SP: a Sparkle usa a Skill (avança o Archer) em todo turno; nos turnos do Archer com DDD: 1 flecha, Ult da Sparkle, resto do turno
+  for (let t = 1; t <= nSav; t++) L["0:" + t] = "S";
+  k.dst.forEach((st, i) => { if (st <= nSav) { L["1:" + k.dn[i]] = "S"; Uu["1:" + k.dn[i]] = 1; } });
   return { m: "as", c: String(av), n: "Sparkle", s: fmt(c.sSpd - (c.e1 ? 15.15 : 0)), i: c.vonw && c.sSpd >= 120 ? "vonwacq" : "",
-    a: [["Archer", fmt(c.aSpd), ""], ["Rin", fmt(rinSpd), ""], ["", "", ""]], e: [], r: R, z: [], l: {}, k: [["auto", c.e1 ? "1" : "0", "Não", "always"], ["auto", "0", "Não", "always"], ["auto", "0", "Não", c.rinBuff === 20.4 ? "always" : "off"], ["auto", "0", "Não", "always"]],
+    a: [["Archer", fmt(c.aSpd), ""], ["Rin", fmt(rinSpd), ""], ["", "", ""]], e: [], r: R, z: [], l: L, u: Uu, k: [["auto", c.e1 ? "1" : "0", "Não", "always"], ["auto", "0", "Não", "always"], ["auto", "0", "Não", c.rinBuff === 20.4 ? "always" : "off"], ["auto", "0", "Não", "always"]],
     b: [c.rinBuff === 20.4 ? ["0", "", "", "start", "1"] : ["2", fmt(c.rinBuff), "", "start", "1"], ["0", "", "", "start", "1"], ["0", "", "", "start", "1"]] };   // SPDs base; E1 da Sparkle e buff da Rin entram pelos kits (ou pelo buff manual, se a premissa não for 20,4)
 }
 

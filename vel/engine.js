@@ -14,8 +14,11 @@ function simulate(inp, opt) {
   const KS = {}; (inp.kits || []).forEach((k) => { KS[k.slot] = k.kit; });
   const kl = Object.values(KS), spb = inp.sp || SP0;
   const sp = { max: spb.max + kl.reduce((t, k) => t + (k.cap || 0), 0) };
-  sp.cur = Math.min(sp.max, spb.start + kl.reduce((t, k) => t + (k.start || 0), 0));
-  const spStart = sp.cur, usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp);
+  let spv = Math.min(sp.max, spb.start + kl.reduce((t, k) => t + (k.start || 0), 0)), gem = 0, muteGem = false;
+  const GK = kl.find((k) => k.gem), GKslot = GK ? Object.keys(KS).find((q) => KS[q] === GK) : undefined;   // Gem Energy (Rin)
+  if (GK) gem = GK.gem.start;
+  Object.defineProperty(sp, "cur", { get: () => spv, set: (v) => { if (GK && !muteGem) gem += Math.abs(v - spv); spv = v; } });   // +1 Gem por SP gasto/recuperado
+  const spStart = spv, usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp);
   const bk = kl.find((k) => k.bank); let bank = 0;   // SP excedente da Ult guardado (Sparkle)
   const ults = inp.ults || {}, ultK = kl.find((k) => k.bank && k.U && k.U.sp > 0);   // ults[ação] = nº de usos da Skill antes da Ult da Sparkle (0 = antes de gastar)
   const gain = (x) => { sp.cur = Math.max(0, Math.min(sp.max, sp.cur + x)); };
@@ -34,6 +37,7 @@ function simulate(inp, opt) {
       note(e, `↳ ${ultK.name}: Ult +${inc} SP ${when}`);
       if (inc > got) note(e, `↳ ${ultK.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
     };
+    if (kit && kit.turnStart) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
     if (ua === 0) ultNow("(antes dos gastos do turno)");
     if (!kit) { if (L === "B") gain(1); else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; } }
     else if (L === "B") gain(d.sp != null ? d.sp : 1);
@@ -42,9 +46,15 @@ function simulate(inp, opt) {
       if (kit.bank && inc > 0) {   // recupera até o limite; o excesso é guardado (máx. kit.bank)
         const got = Math.min(inc, Math.max(0, sp.max - sp.cur)); sp.cur += got; bank = Math.min(kit.bank, bank + inc - got);
         if (inc > got) note(e, `↳ ${kit.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
-      } else gain(inc); const f = FU.find((x) => x.slot === a.slot); if (f && d.ch) f.ch = Math.min(f.kit.fu.max, f.ch + d.ch); }
+      } else gain(inc);
+      if (kit.gem && kit.gem.ult) gem += kit.gem.ult;   // Ult da Rin: +12 Gem
+      const f = FU.find((x) => x.slot === a.slot); if (f && d.ch) f.ch = Math.min(f.kit.fu.max, f.ch + d.ch); }
     else if (L === "S") {
-      if (d.enh && sp.cur >= d.enh.min) { enhNow = true; if (sp.cur > d.enh.to) sp.cur = d.enh.to; }
+      if (d.enh && (sp.cur >= d.enh.min || (GK && gem >= d.enh.gem))) {   // Skill aprimorada: SP ≥ 7 ou Gem ≥ 15
+        enhNow = true; const take = Math.max(0, sp.cur - d.enh.to);
+        if (GK) { muteGem = true; sp.cur -= take; muteGem = false; gem += take * d.enh.per; for (let c = 0; gem >= 3 && c < 33; c++) gem -= 3; }   // +2 Gem por SP gasto; depois 3 Gem por repetição (sobra Gem mod 3)
+        else if (take) sp.cur = d.enh.to;
+      }
       else {
         const cost = -(d.sp != null ? d.sp : -1), uses = d.multi ? Math.min(n, d.multi) : 1;
         for (let j = 1; j <= uses; j++) {
@@ -94,6 +104,7 @@ function simulate(inp, opt) {
   const addMod = (t, b, T, own) => { t.mods = t.mods.filter((m) => m.src !== b.src); t.mods.push({ p: b.p || 0, f: b.f || 0, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src }); chg(t, T); };
   const bTxt = (b) => `SPD +${b.f ? fmt2(b.f) : fmt2(b.p) + "%"}${b.turns ? ` por ${b.turns} ações` : " (sempre)"} · ${b.src}`;
   BF.filter((b) => b.on === "start").forEach((b) => { const t = U.find((u) => u.slot === b.slot); if (t) { addMod(t, b, 0, false); spdInfo.push(`${t.name}: ${bTxt(b)}`); } });
+  const spdStart = U.filter((u) => u.k < 2).map((u) => ({ name: u.name, spd: u.spd }));   // SPD em batalha no início (com buffs)
   const afterBuffs = (a, T) => BF.forEach((b) => { if (b.slot === a.slot && ((b.on === "after" && a.n === b.n) || (b.on === "enh" && enhNow))) { addMod(a, b, T, true); note({ av: T }, `↳ ${a.name}: ${bTxt(b)}`); } });
   let nAct = 0, guard = 0;
   while (nAct < 250 && guard++ < 3000) {
@@ -110,9 +121,9 @@ function simulate(inp, opt) {
     rules.forEach((ru) => { if (mine(ru) && ru.w !== "d") fire(ru, T, src); });
     avEv.forEach((x) => { if (!x.done && x.av <= T + 1e-9) { x.done = true; fire(x.ru, T, `no AV ${x.av}`); } });
     flush(T);
-    if (usesSP && a.k < 2) e0.sp = sp.cur;   // SP exibido na ação: depois do rótulo e das regras dessa ação
+    if (usesSP && a.k < 2) { e0.sp = sp.cur; if (GK && String(a.slot) === GKslot) e0.gem = gem; }   // SP exibido na ação: depois do rótulo e das regras dessa ação
   }
-  return { ev, units: U, ign, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!ultK, spdInfo };
+  return { ev, units: U, ign, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!ultK, spdInfo, spdStart, hasGem: !!GK };
 }
 
 // menor SPD (passo 0,01) de uma unidade que cumpre a condição; null se nem com `hi`.

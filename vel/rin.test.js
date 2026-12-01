@@ -30,4 +30,9 @@ assert.strictEqual(b1.state.s, "177"); assert.strictEqual(b1.state.k[0][1], "1")
 assert.strictEqual(Number(b0.state.a[1][1]), b0.opt); assert.strictEqual(b0.state.k[2][3], "always"); assert.deepStrictEqual(b0.state.b[0], ["0", "", "", "start", "1"]);
 const bx = run({ ...B, rinBuff: 25, avs: [500] })[0];   // premissa diferente de 20,4: buff manual no lugar do kit
 assert.strictEqual(bx.state.k[2][3], "off"); assert.deepStrictEqual(bx.state.b[0], ["2", "25", "", "start", "1"]);
-console.log("ok —", cases.length * 2 + 11, "verificações");
+// ponte completa: rótulos de SP (Sparkle: Skill em todo turno · Archer nos turnos de DDD: 1 flecha + Ult da Sparkle)
+const nSp = Object.keys(b0.state.l).filter((x) => x.startsWith("0:")).length;
+assert(nSp >= 5 && Object.keys(b0.state.l).filter((x) => x.startsWith("0:")).every((x) => b0.state.l[x] === "S"));
+assert.deepStrictEqual(Object.keys(b0.state.u).sort(), ["1:1", "1:4", "1:7", "1:10"].sort()); assert(Object.keys(b0.state.u).every((x) => b0.state.u[x] === 1 && b0.state.l[x] === "S"));
+assert.deepStrictEqual(Object.keys(run({ ...B, archerDdd: false, avs: [500] })[0].state.u), []);   // sem "1 flecha antes da ult": sem ⚡
+console.log("ok —", cases.length * 2 + 14, "verificações");
