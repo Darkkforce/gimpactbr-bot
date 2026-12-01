@@ -97,4 +97,26 @@ u = simulate(kin({ "1:1": "S2" }, KS3(0), { ults: { "1:1": 3 } }));   // Ult mar
 assert.strictEqual(archer1(u).sp, 9); assert(u.ev.some((x) => x.mark && /no fim das ações do turno/.test(x.text)));
 const noSp = simulate(kin({ "1:1": "S4" }, [{ slot: 1, kit: kit("archer") }, { slot: 2, kit: kit("rin") }], { ults: { "1:1": 1 } }));   // sem Sparkle no time o ⚡ não faz nada
 assert.deepStrictEqual([noSp.hasUlt, archer1(noSp).sp, noSp.ev.some((x) => x.mark && /Ult/.test(x.text))], [false, 1, false]);
-console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno");
+// ---------- buffs de SPD (kit e manuais) ----------
+const near = (x, y, m) => assert(Math.abs(x - y) < 0.01, `${m}: ${x} ≠ ${y}`);
+const SU = [{ name: "A", spd: 100, k: 0, i: 0, slot: 0, S: 0 }, { name: "E", spd: 1, k: 2, i: 0, slot: 10, S: 0 }];
+const sb = (o) => simulate({ units: SU, rules: [], base: 400, names: [], labels: {}, kits: [], ...o });
+const avs = (s) => s.ev.filter((x) => !x.mark && !x.x && x.who === "A").map((x) => x.av);
+const MBF = (o) => ({ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "manual 1", ...o });
+// manual: +20 SPD desde o início, sempre → 10000/120
+let w = avs(sb({ spdBuffs: [MBF()] })); near(w[0], 83.333, "sempre 1"); near(w[1], 166.667, "sempre 2");
+// manual: dura 1 ação → só o 1º intervalo é rápido
+w = avs(sb({ spdBuffs: [MBF({ turns: 1 })] })); near(w[0], 83.333, "1 ação"); near(w[1], 183.333, "1 ação, depois normal");
+// manual: liga depois da 2ª ação e vale para os próximos intervalos
+w = avs(sb({ spdBuffs: [MBF({ on: "after", n: 2 })] })); near(w[1], 200, "antes"); near(w[2], 283.333, "depois da ação 2");
+// manual: liga depois da 1ª ação por 2 ações → intervalos após a1 e a2 são rápidos, depois volta
+w = avs(sb({ spdBuffs: [MBF({ on: "after", n: 1, turns: 2 })] })); [100, 183.333, 266.667, 366.667].forEach((v, i) => near(w[i], v, "após a1 por 2 ações #" + (i + 1)));
+// kit da Rin (Ladylike Poise): +20% de 102 = +20,4
+const rk2 = (mode) => [{ slot: 0, kit: resolve("rin", 0, false, mode) }];
+w = avs(sb({ kits: rk2("always") })); near(w[0], 83.0565, "kit sempre 1"); near(w[2], 249.169, "kit sempre 3"); near(w[3], 332.226, "kit sempre 4 (continua rápido)");
+w = avs(sb({ kits: rk2("kit") })); near(w[2], 249.169, "kit início 3"); near(w[3], 349.169, "kit início: buff acabou depois de 3 ações");
+w = avs(sb({ kits: rk2("kit"), labels: { "0:3": "S" }, sp: { start: 9, max: 5 } })); near(w[3], 332.226, "Skill aprimorada renova o buff");
+w = avs(sb({ kits: rk2("off") })); near(w[0], 100, "buff desligado");
+assert(sb({ kits: rk2("always") }).spdInfo[0].includes("Ladylike Poise") && sb({ kits: rk2("always") }).spdInfo[0].includes("20.4"));
+assert(sb({ kits: rk2("kit"), labels: { "0:3": "S" }, sp: { start: 9, max: 5 } }).ev.some((x) => x.mark && /SPD \+20\.4 por 3 ações/.test(x.text)));
+console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD");

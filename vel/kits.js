@@ -4,6 +4,7 @@
 //   S.multi = máx. de usos no mesmo turno (rótulos S, S2…S5) · S.e1 = { at, sp } (recupera SP no uso nº at)
 //   S.enh = { min, to } (Skill aprimorada: com SP ≥ min gasta SP até sobrar `to`) · U.ch = Cargas ganhas ao usar a Ult
 //   bank = SP excedente da Ult que fica guardado (máx.) e volta quando o turno de um aliado termina abaixo do limite
+//   spdBuff = { label, base (SPD base), pct, turns } buff de SPD do kit (fixo = base × pct%)
 //   fu = ataque extra { c0 (Cargas iniciais), max, sp } · joint = ataque conjunto { by, sp, atMost, uses }
 //   e = { <eidolon>: ajuste } — vale do eidolon indicado em diante (cap e sp somam; o resto substitui)
 (function () {
@@ -17,13 +18,15 @@ const KITS = {
     e: { 1: { S: { e1: { at: 3, sp: 2 } } } } },                // E1: +2 SP depois do 3º uso da Skill no turno
   rin: { name: "Rin", match: /\brin\b|tohsaka/i, cap: 2,
     B: { sp: 1 }, S: { sp: -1, enh: { min: 7, to: 2 } }, U: { sp: 1 },
-    joint: { by: "archer", sp: 4, atMost: 3, uses: 5 } },
+    joint: { by: "archer", sp: 4, atMost: 3, uses: 5 },
+    spdBuff: { label: "Ladylike Poise", base: 102, pct: 20, turns: 3 } },   // +20% da SPD base (102) = +20,4: início da luta e depois da Skill aprimorada
 };
 
-function resolve(id, eid, tech) {   // kit pronto para o motor, com eidolon e técnica aplicados
+function resolve(id, eid, tech, spdMode) {   // kit pronto para o motor, com eidolon e técnica aplicados
   const d = KITS[id], k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0,
     B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
   if (d.bank) k.bank = d.bank;
+  if (d.spdBuff && spdMode !== "off") k.spdBuff = { ...d.spdBuff, mode: spdMode || "always" };
   if (d.fu) k.fu = { ...d.fu, c0: d.fu.c0 + (tech ? d.techCharges || 0 : 0) };
   if (d.joint) k.joint = { ...d.joint };
   Object.keys(d.e || {}).filter((n) => Number(n) <= eid).forEach((n) => {
@@ -39,7 +42,7 @@ if (typeof document === "undefined") return;
 const $ = (id) => document.getElementById(id);
 const sim = $("sim"), anchor = sim && sim.closest(".card");
 if (!anchor || typeof unitNames !== "function") return;
-const KO = Object.keys(KITS), SLOTS = [0, 1, 2, 3], ults = {}, UO = [undefined, 1, 0, 2, 3, 4, 5];
+const KO = Object.keys(KITS), SLOTS = [0, 1, 2, 3], ults = {}, UO = [undefined, 1, 0, 2, 3, 4, 5], MB = [0, 1, 2];
 const card = document.createElement("div"); card.className = "card";
 card.innerHTML = `<h2 style="margin-top:0">🧩 Kits (contagem de SP)</h2>
 <div class="hint">Aplica as regras de SP de cada personagem na simulação: limite de SP, SP inicial, custo das skills, recuperações e ataques extras. <b>Auto</b> reconhece o kit pelo nome do personagem. Só muda a contagem de SP (que aparece quando você usa os rótulos B/S/U), nunca a ordem de turnos.</div>
@@ -51,7 +54,11 @@ card.innerHTML = `<h2 style="margin-top:0">🧩 Kits (contagem de SP)</h2>
 <div class="hint" style="margin:4px 0"><b>Não modelado ainda</b> — Gem Energy da Rin (a Skill também fica aprimorada com 15+), E6 do Archer (+1 SP no início do turno) e inimigos derrotados antes do ataque extra.</div></details>
 ${SLOTS.map((i) => `<div class="row"><div style="flex:2"><label id="ki_l${i}"></label><select id="ki_k${i}"><option value="auto">Auto (pelo nome)</option><option value="none">Nenhum</option>${KO.map((k) => `<option value="${k}">${KITS[k].name}</option>`).join("")}</select></div>
 <div><label>Eidolon</label><select id="ki_e${i}">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join("")}</select></div>
-<div><label>Técnica</label><select id="ki_t${i}"><option>Não</option><option>Sim</option></select></div></div><div class="hint" id="ki_i${i}" style="margin:-4px 0 6px"></div>`).join("")}`;
+<div><label>Técnica</label><select id="ki_t${i}"><option>Não</option><option>Sim</option></select></div>
+<div id="ki_ww${i}" style="display:none"><label>Buff de SPD</label><select id="ki_w${i}"><option value="always">Sempre ativo</option><option value="kit">Início + Skill aprimorada</option><option value="off">Desligado</option></select></div></div><div class="hint" id="ki_i${i}" style="margin:-4px 0 6px"></div>`).join("")}
+<h2>🚀 Buffs de SPD (manual)</h2>
+<div class="hint">Para o que não vem do kit: relíquias, Light Cones, buffs de outros personagens. O campo SPD de cada personagem deve ser a SPD <b>sem</b> buffs de batalha; aqui você soma o buff como SPD fixo. Duração em ações do próprio personagem (vazio = sempre). <b>Início</b> vale desde o começo da luta; <b>Após a ação nº</b> liga o buff depois dessa ação e vale para as próximas. Buffs em % ou com outros gatilhos continuam nas regras (ex.: <code>spd12x1</code>).</div>
+${MB.map((j) => `<div class="row"><div style="flex:2"><label>Unidade</label><select id="mb_u${j}"></select></div><div><label>+SPD</label><input id="mb_f${j}" type="number" step="any" inputmode="decimal" placeholder="0"></div><div><label>Ações</label><input id="mb_t${j}" type="number" min="1" inputmode="numeric" placeholder="sempre"></div><div><label>Quando</label><select id="mb_w${j}"><option value="start">Início da luta</option><option value="after">Após a ação nº</option></select></div><div><label>Nº</label><input id="mb_n${j}" type="number" min="1" value="1"></div></div>`).join("")}`;
 anchor.previousElementSibling.before(card);
 
 function read() {   // kits em uso: [{ slot, kit }]
@@ -59,34 +66,46 @@ function read() {   // kits em uso: [{ slot, kit }]
   SLOTS.forEach((i) => {
     const c = $("ki_k" + i).value; if (c === "none") return;
     const id = c === "auto" ? KO.find((k) => KITS[k].match.test(nm[i] || "")) : c; if (!id) return;
-    out.push({ slot: i, kit: resolve(id, Number($("ki_e" + i).value), $("ki_t" + i).value === "Sim") });
+    out.push({ slot: i, kit: resolve(id, Number($("ki_e" + i).value), $("ki_t" + i).value === "Sim", $("ki_w" + i).value) });
   });
   return out;
 }
 function refresh() {
   const nm = unitNames(), used = read();
+  MB.forEach((j) => {
+    const sel = $("mb_u" + j), cur = sel.value;
+    sel.innerHTML = SLOTS.filter((i) => i === 0 || nm[i] !== undefined).map((i) => `<option value="${i}">${String(nm[i] || "Você").replace(/[&<>"]/g, "")}</option>`).join("");
+    sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "0";
+  });
   SLOTS.forEach((i) => {
     $("ki_l" + i).textContent = i === 0 ? `Foco · ${nm[0] || "Você"}` : nm[i] !== undefined ? `Aliado ${i} · ${nm[i]}` : `Aliado ${i}`;
-    const u = used.find((x) => x.slot === i);
-    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}` : "Sem kit (rótulos: B +1, S −1, U 0).";
+    const u = used.find((x) => x.slot === i), sb = u && KITS[u.kit.id].spdBuff, wm = $("ki_w" + i).value;
+    $("ki_ww" + i).style.display = sb ? "" : "none";
+    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}${sb && wm !== "off" ? ` · ${sb.label}: SPD +${Math.round(sb.base * sb.pct) / 100} (${wm === "kit" ? `início + Skill aprimorada, ${sb.turns} ações` : "sempre ativo"})` : ""}` : "Sem kit (rótulos: B +1, S −1, U 0).";
   });
 }
 function cycle(slot) {   // rótulos disponíveis no botão da ação (Archer: S até S5)
   const k = read().find((x) => x.slot === slot), m = k && k.kit.S.multi;
   return m ? ["", "B", "S", ...Array.from({ length: m - 1 }, (_, j) => "S" + (j + 2)), "U"] : null;
 }
+function buffs() {   // buffs manuais válidos: [{ slot, f, turns, on, n, src }]
+  return MB.map((j) => ({ slot: Number($("mb_u" + j).value), f: Number($("mb_f" + j).value), turns: Number($("mb_t" + j).value) || 0, on: $("mb_w" + j).value, n: Number($("mb_n" + j).value) || 1, src: "manual " + (j + 1) }))
+    .filter((b) => b.f && b.slot >= 0);
+}
+function setB(b) { MB.forEach((j) => { const v = (b && b[j]) || ["0", "", "", "start", "1"]; ["u", "f", "t", "w", "n"].forEach((c, x) => { $("mb_" + c + j).value = v[x]; }); }); }
 function cycleUlt(key) { const n = UO[(UO.indexOf(ults[key]) + 1) % UO.length]; if (n === undefined) delete ults[key]; else ults[key] = n; }
 function setK(k) {
-  SLOTS.forEach((i) => { const v = (k && k[i]) || ["auto", "0", "Não"]; $("ki_k" + i).value = v[0]; $("ki_e" + i).value = v[1]; $("ki_t" + i).value = v[2]; });
+  SLOTS.forEach((i) => { const v = (k && k[i]) || ["auto", "0", "Não", "always"]; $("ki_k" + i).value = v[0]; $("ki_e" + i).value = v[1]; $("ki_t" + i).value = v[2]; $("ki_w" + i).value = v[3] || "always"; });
   refresh();
 }
 card.addEventListener("change", () => { refresh(); render(); });
 card.addEventListener("focusin", refresh);
+card.addEventListener("input", (e) => { if (/^mb_/.test(e.target.id)) render(); });
 document.addEventListener("input", (e) => { if (!card.contains(e.target)) refresh(); });
 // os kits entram nos setups salvos e nos links (chave k); estados sem k voltam ao padrão
 const _snap = window.snap, _restore = window.restore;
-window.snap = function () { const o = _snap(); o.k = SLOTS.map((i) => [$("ki_k" + i).value, $("ki_e" + i).value, $("ki_t" + i).value]); o.u = { ...ults }; return o; };
-window.restore = function (o) { _restore(o); Object.keys(ults).forEach((x) => delete ults[x]); Object.assign(ults, (o && o.u) || {}); setK(o && o.k); };
-window.HSRKits = { read, cycle, cycleUlt, ults, resolve };
+window.snap = function () { const o = _snap(); o.k = SLOTS.map((i) => [$("ki_k" + i).value, $("ki_e" + i).value, $("ki_t" + i).value, $("ki_w" + i).value]); o.u = { ...ults }; o.b = MB.map((j) => ["u", "f", "t", "w", "n"].map((c) => $("mb_" + c + j).value)); return o; };
+window.restore = function (o) { _restore(o); Object.keys(ults).forEach((x) => delete ults[x]); Object.assign(ults, (o && o.u) || {}); setK(o && o.k); setB(o && o.b); };
+window.HSRKits = { read, cycle, cycleUlt, ults, buffs, resolve };
 refresh();
 })();

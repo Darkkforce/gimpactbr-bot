@@ -1,7 +1,7 @@
 // vel/engine.js — motor do simulador de turnos (puro: sem DOM). Extraído do index.html sem mudar o comportamento.
 // simulate(inp[, opt]):  inp = { units, rules, base, names, labels, sp? }  ->  { ev, units, ign, usesSP, sp }
 //   units: [{ name, spd, k (0 foco, 1 aliado, 2 inimigo, 3 invocação), i, slot, S (avanço de início %), own?, pc? }]
-//   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   ults: { "slot:n": 0..5 }
+//   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   spdBuffs: [{ slot, f|p, turns, on: "start"|"after", n }]   ults: { "slot:n": 0..5 }
 //   opt:   { spd: { slot, value }, base }  — sobrescreve a SPD de uma unidade / o limite de AV (usado pelo solve)
 (function (root) {
 const SP0 = { start: 3, max: 5 };
@@ -23,8 +23,9 @@ function simulate(inp, opt) {
   const rinS = Object.keys(KS).find((q) => KS[q].joint), J = rinS !== undefined ? KS[rinS].joint : null;       // ataque conjunto
   const arcS = J ? Object.keys(KS).find((q) => KS[q].id === J.by) : undefined; let jt = false;
   const note = (e, text) => ev.push({ mark: true, av: e.av, ri: -1, text });
+  let enhNow = false;   // a ação atual usou a Skill aprimorada (gatilho de buffs de SPD)
   const spStep = (a, e) => {
-    if (a.k >= 2) return;
+    enhNow = false; if (a.k >= 2) return;
     const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n, raw = labels[key] || "", L = raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;
     const ua = ultK && ults[key] !== undefined && ults[key] !== "" ? Number(ults[key]) : null; let ultDone = ua === null;
     const ultNow = (when) => {   // Ult da Sparkle durante o turno desta unidade: recupera até o limite e guarda o excesso
@@ -43,7 +44,7 @@ function simulate(inp, opt) {
         if (inc > got) note(e, `↳ ${kit.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
       } else gain(inc); const f = FU.find((x) => x.slot === a.slot); if (f && d.ch) f.ch = Math.min(f.kit.fu.max, f.ch + d.ch); }
     else if (L === "S") {
-      if (d.enh && sp.cur >= d.enh.min) { if (sp.cur > d.enh.to) sp.cur = d.enh.to; }
+      if (d.enh && sp.cur >= d.enh.min) { enhNow = true; if (sp.cur > d.enh.to) sp.cur = d.enh.to; }
       else {
         const cost = -(d.sp != null ? d.sp : -1), uses = d.multi ? Math.min(n, d.multi) : 1;
         for (let j = 1; j <= uses; j++) {
@@ -70,7 +71,7 @@ function simulate(inp, opt) {
   rules.forEach((ru) => { if (ru.avs) ru.avs.forEach((x) => avEv.push({ av: x, ru, done: false })); });
   avEv.sort((p, q) => p.av - q.av);
   const nm = inp.names, xtra = new Map();
-  const chg = (t, T) => { const s = Math.max(1, t.base * (1 + t.mods.reduce((a, m) => a + m.p, 0) / 100)), rem = (t.next - T) * t.spd; t.spd = s; t.next = T + rem / s; U.forEach((m) => { if (m.own === t.slot) { m.base = (t.spd * m.pc) / 100; chg(m, T); } }); };
+  const chg = (t, T) => { const s = Math.max(1, t.base * (1 + t.mods.reduce((a, m) => a + m.p, 0) / 100) + t.mods.reduce((a, m) => a + (m.f || 0), 0)), rem = (t.next - T) * t.spd; t.spd = s; t.next = T + rem / s; U.forEach((m) => { if (m.own === t.slot) { m.base = (t.spd * m.pc) / 100; chg(m, T); } }); };
   const fire = (ru, T, src) => {
     const ts = ru.t === -3 ? U.filter((u) => u.slot >= 0 && u.slot <= 3) : U.filter((u) => u.slot === ru.t); if (!ts.length) return;
     if (ru.pct) ts.forEach((t) => { t.next = Math.max(T, t.next - (100 * ru.pct) / t.spd); });
@@ -81,13 +82,26 @@ function simulate(inp, opt) {
     ev.push({ mark: true, av: T, ri: ru.ri, text: `↳ ${ru.o >= 0 ? nm[ru.o] : src}: ${what} > ${ru.t === -3 ? "time todo" : ts[0].name}${ru.t !== -3 && ru.pct ? ` (age em ${ts[0].next.toFixed(1)} AV)` : ""}` });
   };
   const flush = (T) => { xtra.forEach((k, u) => { for (let j = 1; j <= Math.min(k, 8); j++) ev.push({ av: T, who: u.name, n: u.n, k: u.k, i: u.i, slot: u.slot, x: j }); }); xtra.clear(); };
+  // Buffs de SPD — do kit (kit.spdBuff) e manuais (inp.spdBuffs). SPD em batalha = base × (1 + p%) + f (SPD fixo).
+  // Duração em ações do próprio alvo: um buff dado na ação do alvo vale para as PRÓXIMAS `turns` ações; renova (não acumula) com a mesma origem.
+  const fmt2 = (x) => Math.round(x * 100) / 100, spdInfo = [], BF = [];
+  Object.keys(KS).forEach((q) => {
+    const b = KS[q].spdBuff; if (!b) return; const f = ((b.base || 0) * (b.pct || 0)) / 100, src = b.label || KS[q].name;
+    BF.push({ slot: +q, f, turns: b.mode === "always" ? 0 : b.turns, on: "start", src });
+    if (b.mode === "kit") BF.push({ slot: +q, f, turns: b.turns, on: "enh", src });   // renova depois da Skill aprimorada
+  });
+  (inp.spdBuffs || []).forEach((b) => BF.push({ ...b, src: b.src || "manual" }));
+  const addMod = (t, b, T, own) => { t.mods = t.mods.filter((m) => m.src !== b.src); t.mods.push({ p: b.p || 0, f: b.f || 0, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src }); chg(t, T); };
+  const bTxt = (b) => `SPD +${b.f ? fmt2(b.f) : fmt2(b.p) + "%"}${b.turns ? ` por ${b.turns} ações` : " (sempre)"} · ${b.src}`;
+  BF.filter((b) => b.on === "start").forEach((b) => { const t = U.find((u) => u.slot === b.slot); if (t) { addMod(t, b, 0, false); spdInfo.push(`${t.name}: ${bTxt(b)}`); } });
+  const afterBuffs = (a, T) => BF.forEach((b) => { if (b.slot === a.slot && ((b.on === "after" && a.n === b.n) || (b.on === "enh" && enhNow))) { addMod(a, b, T, true); note({ av: T }, `↳ ${a.name}: ${bTxt(b)}`); } });
   let nAct = 0, guard = 0;
   while (nAct < 250 && guard++ < 3000) {
     let a = U[0]; for (const u of U) if (u.next < a.next - 1e-9) a = u;
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next; a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; ev.push(e0); spStep(a, e0);
+    const T = a.next; a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; ev.push(e0); spStep(a, e0); afterBuffs(a, T);
     a.next = T + 10000 / a.spd;
     if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
     const mine = (ru) => ru.a === a.slot && (!ru.ns || ru.ns.has(a.n)), src = `${a.name} (${a.n}ª ação)`;
@@ -98,7 +112,7 @@ function simulate(inp, opt) {
     flush(T);
     if (usesSP && a.k < 2) e0.sp = sp.cur;   // SP exibido na ação: depois do rótulo e das regras dessa ação
   }
-  return { ev, units: U, ign, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!ultK };
+  return { ev, units: U, ign, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!ultK, spdInfo };
 }
 
 // menor SPD (passo 0,01) de uma unidade que cumpre a condição; null se nem com `hi`.
