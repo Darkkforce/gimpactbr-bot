@@ -119,4 +119,10 @@ w = avs(sb({ kits: rk2("kit"), labels: { "0:3": "S" }, sp: { start: 9, max: 5 } 
 w = avs(sb({ kits: rk2("off") })); near(w[0], 100, "buff desligado");
 assert(sb({ kits: rk2("always") }).spdInfo[0].includes("Ladylike Poise") && sb({ kits: rk2("always") }).spdInfo[0].includes("20.4"));
 assert(sb({ kits: rk2("kit"), labels: { "0:3": "S" }, sp: { start: 9, max: 5 } }).ev.some((x) => x.mark && /SPD \+20\.4 por 3 ações/.test(x.text)));
-console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD");
+// E1 da Sparkle: +15% da SPD base 101 = +15,15, sempre ativo (só a partir do Eidolon 1)
+assert.strictEqual(resolve("sparkle", 0, false, "always").spdBuff, undefined);
+assert.strictEqual(resolve("sparkle", 1, false, "always").spdBuff.pct, 15); assert.strictEqual(resolve("sparkle", 4, false, "always").spdBuff.pct, 15);
+assert.strictEqual(resolve("sparkle", 1, false, "off").spdBuff, undefined);
+const spk = (e, mode) => avs(simulate({ units: [{ name: "A", spd: 153.3, k: 0, i: 0, slot: 0, S: 0 }, { name: "E", spd: 1, k: 2, i: 0, slot: 10, S: 0 }], rules: [], base: 100, names: [], labels: {}, kits: [{ slot: 0, kit: resolve("sparkle", e, false, mode) }] }));
+near(spk(0, "always")[0], 10000 / 153.3, "Sparkle E0"); near(spk(1, "always")[0], 10000 / 168.45, "Sparkle E1 = 168,45"); near(spk(1, "off")[0], 10000 / 153.3, "E1 com buff desligado");
+console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD · E1 da Sparkle");

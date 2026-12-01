@@ -24,4 +24,10 @@ assert.strictEqual(grid({ ...B }, { av: 500, sr: 0, rMin: 100, rMax: 100, rStep:
 const st = run(B)[1].state;
 assert.strictEqual(st.m, "as"); assert.strictEqual(st.c, "500"); assert.strictEqual(st.a[1][0], "Rin");
 assert.deepStrictEqual(st.r.filter((x) => x[4] === "d").map((x) => x[1] + ">" + x[3]), ["1>1", "1>2", "4>1", "4>2", "7>1", "7>2", "10>1", "10>2"]);
-console.log("ok —", cases.length * 2 + 5, "verificações");
+// migração para o simulador: SPDs base + E1 da Sparkle e buff da Rin pelos kits (sem somar nada nos campos)
+const b1 = run({ ...B, e1: true, avs: [500] })[0], b0 = run({ ...B, avs: [500] })[0];
+assert.strictEqual(b1.state.s, "177"); assert.strictEqual(b1.state.k[0][1], "1"); assert.strictEqual(b0.state.k[0][1], "0");
+assert.strictEqual(Number(b0.state.a[1][1]), b0.opt); assert.strictEqual(b0.state.k[2][3], "always"); assert.deepStrictEqual(b0.state.b[0], ["0", "", "", "start", "1"]);
+const bx = run({ ...B, rinBuff: 25, avs: [500] })[0];   // premissa diferente de 20,4: buff manual no lugar do kit
+assert.strictEqual(bx.state.k[2][3], "off"); assert.deepStrictEqual(bx.state.b[0], ["2", "25", "", "start", "1"]);
+console.log("ok —", cases.length * 2 + 11, "verificações");

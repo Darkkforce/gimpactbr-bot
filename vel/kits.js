@@ -11,7 +11,8 @@
 const KITS = {
   sparkle: { name: "Sparkle", match: /sparkle/i, cap: 2, techStart: 3, bank: 10,   // kit atualizado (Novaflare): ids 11306xx
     B: { sp: 1 }, S: { sp: -1, atk: false }, U: { sp: 6, atk: false },             // Ult +6; o excesso fica guardado (até `bank`)
-    e: { 4: { cap: 1, U: { sp: 1 } } } },                       // E4 (nos dados): Ult +1 SP e limite +1
+    e: { 1: { spdBuff: { label: "E1", base: 101, pct: 15, turns: 0 } },   // E1: +15% da SPD base (101) = +15,15, sempre ativo (valor do tuning)
+         4: { cap: 1, U: { sp: 1 } } } },                       // E4 (nos dados): Ult +1 SP e limite +1
   archer: { name: "Archer", match: /archer|emiya/i, cap: 2, techCharges: 1,
     B: { sp: 1 }, S: { sp: -2, multi: 5 }, U: { sp: 0, ch: 2 },
     fu: { c0: 1, max: 4, sp: 1 },
@@ -31,6 +32,7 @@ function resolve(id, eid, tech, spdMode) {   // kit pronto para o motor, com eid
   if (d.joint) k.joint = { ...d.joint };
   Object.keys(d.e || {}).filter((n) => Number(n) <= eid).forEach((n) => {
     const p = d.e[n]; if (p.cap) k.cap += p.cap;
+    if (p.spdBuff && spdMode !== "off") k.spdBuff = { ...p.spdBuff, mode: spdMode || "always" };
     for (const L of ["B", "S", "U"]) for (const f in p[L] || {}) k[L][f] = f === "sp" ? (k[L].sp || 0) + p[L][f] : p[L][f];
   });
   return k;
@@ -47,7 +49,7 @@ const card = document.createElement("div"); card.className = "card";
 card.innerHTML = `<h2 style="margin-top:0">🧩 Kits (contagem de SP)</h2>
 <div class="hint">Aplica as regras de SP de cada personagem na simulação: limite de SP, SP inicial, custo das skills, recuperações e ataques extras. <b>Auto</b> reconhece o kit pelo nome do personagem. Só muda a contagem de SP (que aparece quando você usa os rótulos B/S/U), nunca a ordem de turnos.</div>
 <details style="margin:4px 0 8px"><summary class="hint" style="cursor:pointer">📖 O que cada kit faz</summary>
-<div class="hint" style="margin:4px 0"><b>Sparkle</b> (kit Novaflare) — limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill e Ult não atacam, então não ativam o ataque extra do Archer.</div>
+<div class="hint" style="margin:4px 0"><b>Sparkle</b> (kit Novaflare) — <b>E1:</b> SPD +15,15 (15% da base 101), sempre ativo (valor usado no tuning). Limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill e Ult não atacam, então não ativam o ataque extra do Archer.</div>
 <div class="hint" style="margin:4px 0"><b>Archer</b> — limite de SP +2. Skill custa 2 SP e pode ser usada até 5 vezes no mesmo turno: o botão de rótulo passa por S, S2, S3, S4, S5. No E1, o 3º uso recupera 2 SP. Ataque extra: cada ataque de um aliado gasta 1 Carga e dá +1 SP; começa com 1 Carga, a Ult dá +2 (máx. 4) e a Técnica dá +1.</div>
 <div class="hint" style="margin:4px 0"><b>Rin</b> — limite de SP +2. Ult +1 SP. Skill aprimorada com SP ≥ 7: gasta SP até sobrar 2. Ataque conjunto com o Archer: +4 SP quando, depois de uma Skill dele, o SP está em 3 ou menos (ou no 5º uso); uma vez por turno da Rin.</div>
 <div class="hint" style="margin:4px 0"><b>⚡ Ult da Sparkle no turno</b> — com a Sparkle no time, cada ação de aliado ganha um botão ⚡. <b>⚡1</b> = a Ult entra depois da 1ª flecha (1º uso da Skill) do turno, <b>⚡2</b> depois da 2ª, e assim por diante; <b>⚡0</b> = antes de gastar SP no turno. Cada toque passa para a próxima opção: nenhum, ⚡1, ⚡0, ⚡2…⚡5.</div>
@@ -79,9 +81,11 @@ function refresh() {
   });
   SLOTS.forEach((i) => {
     $("ki_l" + i).textContent = i === 0 ? `Foco · ${nm[0] || "Você"}` : nm[i] !== undefined ? `Aliado ${i} · ${nm[i]}` : `Aliado ${i}`;
-    const u = used.find((x) => x.slot === i), sb = u && KITS[u.kit.id].spdBuff, wm = $("ki_w" + i).value;
+    const u = used.find((x) => x.slot === i), wm = $("ki_w" + i).value;
+    const sb = u && resolve(u.kit.id, Number($("ki_e" + i).value), false, "always").spdBuff;   // buff de SPD disponível neste Eidolon
     $("ki_ww" + i).style.display = sb ? "" : "none";
-    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}${sb && wm !== "off" ? ` · ${sb.label}: SPD +${Math.round(sb.base * sb.pct) / 100} (${wm === "kit" ? `início + Skill aprimorada, ${sb.turns} ações` : "sempre ativo"})` : ""}` : "Sem kit (rótulos: B +1, S −1, U 0).";
+    [...$("ki_w" + i).options].forEach((o) => { o.hidden = o.value === "kit" && !(u && KITS[u.kit.id].S.enh); });   // "Início + Skill aprimorada" só existe para quem tem Skill aprimorada
+    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}${sb && wm !== "off" ? ` · ${sb.label}: SPD +${Math.round(sb.base * sb.pct) / 100} (${wm === "kit" && sb.turns ? `início + Skill aprimorada, ${sb.turns} ações` : "sempre ativo"})` : ""}` : "Sem kit (rótulos: B +1, S −1, U 0).";
   });
 }
 function cycle(slot) {   // rótulos disponíveis no botão da ação (Archer: S até S5)

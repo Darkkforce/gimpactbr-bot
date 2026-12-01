@@ -50,8 +50,9 @@ function toSim(c, av, nSav, k, rinSpd) {
   }
   for (const v in grp) R.push(["0", grp[v].join(","), "=", "0", "a", v]);
   k.dst.forEach((st, i) => { if (st <= nSav) for (const t of ["1", "2"]) R.push(["1", String(k.dn[i]), "=", t, "d", lv]); }); // DDD no turno do Archer → Archer e Rin
-  return { m: "as", c: String(av), n: "Sparkle", s: fmt(c.sSpd), i: c.vonw && c.sSpd >= 120 ? "vonwacq" : "",
-    a: [["Archer", fmt(c.aSpd), ""], ["Rin", fmt(rinSpd + c.rinBuff), ""], ["", "", ""]], e: [], r: R, z: [], l: {}, k: [["auto", "0", "Não", "always"], ["auto", "0", "Não", "always"], ["auto", "0", "Não", "off"], ["auto", "0", "Não", "always"]] };   // Rin: buff de SPD desligado, a SPD dela já o inclui
+  return { m: "as", c: String(av), n: "Sparkle", s: fmt(c.sSpd - (c.e1 ? 15.15 : 0)), i: c.vonw && c.sSpd >= 120 ? "vonwacq" : "",
+    a: [["Archer", fmt(c.aSpd), ""], ["Rin", fmt(rinSpd), ""], ["", "", ""]], e: [], r: R, z: [], l: {}, k: [["auto", c.e1 ? "1" : "0", "Não", "always"], ["auto", "0", "Não", "always"], ["auto", "0", "Não", c.rinBuff === 20.4 ? "always" : "off"], ["auto", "0", "Não", "always"]],
+    b: [c.rinBuff === 20.4 ? ["0", "", "", "start", "1"] : ["2", fmt(c.rinBuff), "", "start", "1"], ["0", "", "", "start", "1"], ["0", "", "", "start", "1"]] };   // SPDs base; E1 da Sparkle e buff da Rin entram pelos kits (ou pelo buff manual, se a premissa não for 20,4)
 }
 
 function run(p) {
