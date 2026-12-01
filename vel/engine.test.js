@@ -33,4 +33,68 @@ assert.strictEqual(solve(inp(), 0, { type: "acts", n: 3, av: 300 }, 90), null); 
 // o resultado do solver realmente cumpre a condição e 0,01 a menos não
 const cnt = (v) => act(simulate(inp({ base: 300 }), { spd: { slot: 0, value: v } }), "A").length;
 assert(cnt(100) >= 3 && cnt(99.99) < 3);
-console.log("ok — motor, SP e solver");
+
+// ---------- kits (Sparkle, Archer, Rin) ----------
+const { resolve } = require("./kits.js");
+const kit = (id, e, tech) => resolve(id, e || 0, !!tech);
+assert.strictEqual(kit("sparkle", 4).cap, 3); assert.strictEqual(kit("sparkle", 4).U.sp, 7); assert.strictEqual(kit("sparkle", 3).U.sp, 6); assert.strictEqual(kit("sparkle").bank, 10);
+assert.strictEqual(kit("archer", 0).S.e1, undefined); assert.strictEqual(kit("archer", 1).S.e1.at, 3); assert.strictEqual(kit("archer", 0, true).fu.c0, 2);
+const T3 = [   // Sparkle lenta, Archer 400, Rin 300 (Archer 25 · Rin 33,3 · Archer 50 · Rin 66,7 …)
+  { name: "Sparkle", spd: 50, k: 0, i: 0, slot: 0, S: 0 }, { name: "Archer", spd: 400, k: 1, i: 0, slot: 1, S: 0 },
+  { name: "Rin", spd: 300, k: 1, i: 1, slot: 2, S: 0 }, { name: "Inimigo", spd: 10, k: 2, i: 0, slot: 10, S: 0 }];
+const kin = (labels, kits, o) => ({ units: T3, rules: [], base: 200, names: ["Sparkle", "Archer", "Rin"], labels, kits, ...o });
+const KS3 = (e) => [{ slot: 0, kit: kit("sparkle") }, { slot: 1, kit: kit("archer", e) }, { slot: 2, kit: kit("rin") }];
+const sps = (s, w) => s.ev.filter((x) => !x.mark && !x.x && x.who === w).map((x) => x.sp);
+// limite 5+2+2+2 = 11; SP inicial 3 (+3 com a técnica da Sparkle)
+let r2 = simulate(kin({ "1:1": "B" }, KS3(1)));
+assert.strictEqual(r2.spMax, 11); assert.strictEqual(r2.spStart, 3);
+assert.strictEqual(simulate(kin({ "1:1": "B" }, [{ slot: 0, kit: kit("sparkle", 0, true) }])).spStart, 6);
+// Archer S5 com E1: S1 (3→1, ataque conjunto +4 → 5), S2 → 3, S3 → 1 (+2 do E1 → 3), S4 → 1, S5 sem SP (⚠)
+r2 = simulate(kin({ "1:1": "S5" }, KS3(1)));
+assert.deepStrictEqual([sps(r2, "Archer")[0], act(r2, "Archer")[0].short], [1, true]);
+assert(r2.ev.some((x) => x.mark && /ataque conjunto/.test(x.text)));
+// sem E1 o 3º uso não devolve SP: 5 → 3 → 1 → (S4: 1 < 2 ⚠) termina em 1 também, mas o E1 muda o caminho:
+const noE1 = simulate(kin({ "1:1": "S3" }, KS3(0))), withE1 = simulate(kin({ "1:1": "S3" }, KS3(1)));
+assert.deepStrictEqual([sps(noE1, "Archer")[0], sps(withE1, "Archer")[0]], [1, 3]);   // 3→1(+4=5)→3→1  ·  com E1: …→1+2 = 3
+// ataque extra: Rin ataca → Archer gasta 1 Carga e dá +1 SP (começa com 1 Carga)
+r2 = simulate(kin({ "2:1": "B", "2:2": "B" }, KS3(0)));
+assert.deepStrictEqual(sps(r2, "Rin").slice(0, 2), [5, 6]);
+// Ult do Archer dá +2 Cargas (1 → 3): três ataques extras seguidos
+r2 = simulate(kin({ "1:1": "U", "2:1": "B", "2:2": "B", "2:3": "B", "2:4": "B" }, KS3(0)));
+assert.deepStrictEqual(sps(r2, "Rin").slice(0, 4), [5, 7, 9, 10]);
+// Skill e Ult da Sparkle não atacam: não gastam Carga do Archer
+r2 = simulate({ units: [{ ...T3[0], spd: 400 }, { ...T3[1], spd: 100 }], rules: [], base: 100, names: [], labels: { "0:1": "S", "0:2": "B" }, kits: [{ slot: 0, kit: kit("sparkle") }, { slot: 1, kit: kit("archer") }] });
+assert.deepStrictEqual(sps(r2, "Sparkle").slice(0, 2), [2, 4]);
+// Rin: Skill aprimorada (SP ≥ 7) gasta SP até sobrar 2; abaixo disso é a Skill normal (−1)
+const rinOnly = (st) => simulate(kin({ "2:1": "S" }, [{ slot: 2, kit: kit("rin") }], { sp: { start: st, max: 5 } }));
+assert.deepStrictEqual([sps(rinOnly(9), "Rin")[0], sps(rinOnly(5), "Rin")[0]], [2, 4]);
+// Sparkle (Novaflare): Ult +6 · excesso guardado (até 10) · volta quando o turno de um aliado termina abaixo do limite
+const sk2 = (st, labels, o) => simulate({ units: [{ name: "Sparkle", spd: 400, k: 0, i: 0, slot: 0, S: 0 }, { name: "Ali", spd: 300, k: 1, i: 0, slot: 1, S: 0 }, { name: "E", spd: 10, k: 2, i: 0, slot: 10, S: 0 }],
+  rules: [], base: 150, names: [], labels, kits: [{ slot: 0, kit: kit("sparkle", o || 0) }], sp: { start: st, max: 5 } });
+let b = sk2(5, { "0:1": "U", "1:1": "S", "1:2": "S", "1:3": "S" });          // limite 7 (5+2), começa em 5 → Ult: 7, guarda 4
+assert.deepStrictEqual([sps(b, "Sparkle")[0], sps(b, "Ali").slice(0, 3)], [7, [7, 7, 7]]);   // cada Skill gasta 1 e o guardado repõe 1 (4 → 3 → 2 → 1)
+assert(b.ev.some((x) => x.mark && /excesso de 4 SP guardado/.test(x.text)) && b.ev.some((x) => x.mark && /restam 1\)/.test(x.text)));
+b = sk2(1, { "0:1": "U" });                                                    // 1 + 6 = 7: cabe, nada guardado
+assert.strictEqual(sps(b, "Sparkle")[0], 7); assert(!b.ev.some((x) => x.mark && /guardado/.test(x.text)));
+b = sk2(5, { "0:1": "U" }, 4);                                                 // E4: limite 8 e Ult +7 → 8, guarda 4
+assert(b.ev.some((x) => x.mark && /excesso de 4 SP guardado/.test(x.text)) && sps(b, "Sparkle")[0] === 8);
+const cap10 = sk2(5, { "0:1": "U", "0:2": "U", "0:3": "U" });                 // o guardado nunca passa de 10
+assert(cap10.ev.filter((x) => x.mark).every((x) => !/total (1[1-9]|[2-9]\d)\)/.test(x.text)));
+// ---------- Ult da Sparkle dentro do turno do Archer (⚡) ----------
+const U4 = (ults, o) => simulate(kin({ "1:1": "S4" }, KS3(0), { ults, ...o }));
+const archer1 = (s) => act(s, "Archer")[0];
+let u = U4({});                                   // sem Ult: 3→1, ataque conjunto +4 → 5, 3, 1, e o 4º uso falta SP
+assert.deepStrictEqual([archer1(u).sp, !!archer1(u).short, u.hasUlt], [1, true, true]);
+u = U4({ "1:1": 1 });                             // Ult depois da 1ª flecha: …→ 5, Ult +6 = 11, depois 9, 7, 5 (nenhum uso falta SP)
+assert.deepStrictEqual([archer1(u).sp, !!archer1(u).short], [5, false]);
+assert(u.ev.some((x) => x.mark && /Ult \+6 SP \(depois da 1ª flecha\)/.test(x.text)));
+u = U4({ "1:1": 1 }, { sp: { start: 8, max: 5 } });   // 8→6, Ult 6+6 = 12 (limite 11): guarda 1; 9, 7, 5; no fim do turno o guardado volta: 6
+assert.strictEqual(archer1(u).sp, 6);
+assert(u.ev.some((x) => x.mark && /excesso de 1 SP guardado/.test(x.text)) && u.ev.some((x) => x.mark && /devolve \+1/.test(x.text)));
+u = U4({ "1:1": 0 }, { sp: { start: 8, max: 5 } });   // Ult antes de gastar: 14 → 11 (guarda 3); 9, 7, 5, 3 → ataque conjunto +4 = 7; fim do turno +3 = 10
+assert.strictEqual(archer1(u).sp, 10);
+u = simulate(kin({ "1:1": "S2" }, KS3(0), { ults: { "1:1": 3 } }));   // Ult marcada para depois da 3ª flecha, mas o turno só teve 2: entra no fim (3→1+4=5, 3, Ult → 9)
+assert.strictEqual(archer1(u).sp, 9); assert(u.ev.some((x) => x.mark && /no fim das ações do turno/.test(x.text)));
+const noSp = simulate(kin({ "1:1": "S4" }, [{ slot: 1, kit: kit("archer") }, { slot: 2, kit: kit("rin") }], { ults: { "1:1": 1 } }));   // sem Sparkle no time o ⚡ não faz nada
+assert.deepStrictEqual([noSp.hasUlt, archer1(noSp).sp, noSp.ev.some((x) => x.mark && /Ult/.test(x.text))], [false, 1, false]);
+console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno");

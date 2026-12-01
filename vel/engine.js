@@ -1,7 +1,7 @@
 // vel/engine.js — motor do simulador de turnos (puro: sem DOM). Extraído do index.html sem mudar o comportamento.
 // simulate(inp[, opt]):  inp = { units, rules, base, names, labels, sp? }  ->  { ev, units, ign, usesSP, sp }
 //   units: [{ name, spd, k (0 foco, 1 aliado, 2 inimigo, 3 invocação), i, slot, S (avanço de início %), own?, pc? }]
-//   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"U" }
+//   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   ults: { "slot:n": 0..5 }
 //   opt:   { spd: { slot, value }, base }  — sobrescreve a SPD de uma unidade / o limite de AV (usado pelo solve)
 (function (root) {
 const SP0 = { start: 3, max: 5 };
@@ -10,13 +10,57 @@ function simulate(inp, opt) {
   const rules = inp.rules, base = opt.base != null ? opt.base : inp.base, labels = inp.labels || {};
   const U = inp.units.map((u) => ({ ...u }));
   if (opt.spd) { const t = U.find((u) => u.slot === opt.spd.slot); if (t) { t.spd = opt.spd.value; U.forEach((m) => { if (m.own === t.slot) m.spd = (t.spd * m.pc) / 100; }); } }
-  const sp = { cur: (inp.sp || SP0).start, max: (inp.sp || SP0).max };
-  const usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp);
-  const spStep = (a, e) => {   // SP: básico +1, skill −1 (⚠ se não houver), ult 0; regras podem dar/gastar com spN / sp-N
+  // SP: sem kit → B +1 · S −1 (⚠ se não houver) · U 0. Com kit (inp.kits = [{ slot, kit }], ver kits.js) valem as regras do personagem.
+  const KS = {}; (inp.kits || []).forEach((k) => { KS[k.slot] = k.kit; });
+  const kl = Object.values(KS), spb = inp.sp || SP0;
+  const sp = { max: spb.max + kl.reduce((t, k) => t + (k.cap || 0), 0) };
+  sp.cur = Math.min(sp.max, spb.start + kl.reduce((t, k) => t + (k.start || 0), 0));
+  const spStart = sp.cur, usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp);
+  const bk = kl.find((k) => k.bank); let bank = 0;   // SP excedente da Ult guardado (Sparkle)
+  const ults = inp.ults || {}, ultK = kl.find((k) => k.bank && k.U && k.U.sp > 0);   // ults[ação] = nº de usos da Skill antes da Ult da Sparkle (0 = antes de gastar)
+  const gain = (x) => { sp.cur = Math.max(0, Math.min(sp.max, sp.cur + x)); };
+  const FU = Object.keys(KS).filter((q) => KS[q].fu).map((q) => ({ slot: +q, kit: KS[q], ch: KS[q].fu.c0 }));   // ataque extra (Cargas)
+  const rinS = Object.keys(KS).find((q) => KS[q].joint), J = rinS !== undefined ? KS[rinS].joint : null;       // ataque conjunto
+  const arcS = J ? Object.keys(KS).find((q) => KS[q].id === J.by) : undefined; let jt = false;
+  const note = (e, text) => ev.push({ mark: true, av: e.av, ri: -1, text });
+  const spStep = (a, e) => {
     if (a.k >= 2) return;
-    const L = labels[(a.k === 0 ? 0 : a.i + 1) + ":" + a.n];
-    if (L === "B") sp.cur = Math.min(sp.max, sp.cur + 1);
-    else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; }
+    const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n, raw = labels[key] || "", L = raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;
+    const ua = ultK && ults[key] !== undefined && ults[key] !== "" ? Number(ults[key]) : null; let ultDone = ua === null;
+    const ultNow = (when) => {   // Ult da Sparkle durante o turno desta unidade: recupera até o limite e guarda o excesso
+      if (ultDone) return; ultDone = true;
+      const inc = ultK.U.sp, got = Math.min(inc, Math.max(0, sp.max - sp.cur)); sp.cur += got; bank = Math.min(ultK.bank, bank + inc - got);
+      note(e, `↳ ${ultK.name}: Ult +${inc} SP ${when}`);
+      if (inc > got) note(e, `↳ ${ultK.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
+    };
+    if (ua === 0) ultNow("(antes dos gastos do turno)");
+    if (!kit) { if (L === "B") gain(1); else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; } }
+    else if (L === "B") gain(d.sp != null ? d.sp : 1);
+    else if (L === "U") {
+      const inc = d.sp || 0;
+      if (kit.bank && inc > 0) {   // recupera até o limite; o excesso é guardado (máx. kit.bank)
+        const got = Math.min(inc, Math.max(0, sp.max - sp.cur)); sp.cur += got; bank = Math.min(kit.bank, bank + inc - got);
+        if (inc > got) note(e, `↳ ${kit.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
+      } else gain(inc); const f = FU.find((x) => x.slot === a.slot); if (f && d.ch) f.ch = Math.min(f.kit.fu.max, f.ch + d.ch); }
+    else if (L === "S") {
+      if (d.enh && sp.cur >= d.enh.min) { if (sp.cur > d.enh.to) sp.cur = d.enh.to; }
+      else {
+        const cost = -(d.sp != null ? d.sp : -1), uses = d.multi ? Math.min(n, d.multi) : 1;
+        for (let j = 1; j <= uses; j++) {
+          if (sp.cur < cost) { e.short = true; break; }
+          sp.cur -= cost;
+          if (d.e1 && j === d.e1.at) gain(d.e1.sp);
+          if (J && String(a.slot) === arcS && !jt && (sp.cur <= J.atMost || j === J.uses)) { jt = true; gain(J.sp); note(e, `↳ ataque conjunto (${KS[rinS].name} + ${kit.name}): +${J.sp} SP`); }
+          if (ua === j) ultNow(`(depois da ${j}ª flecha)`);
+        }
+      }
+    }
+    ultNow("(no fim das ações do turno)");   // Ult marcada para depois de mais usos do que o turno teve
+    if (L && (!d || d.atk !== false)) FU.forEach((f) => { if (f.slot !== a.slot && f.ch > 0) { f.ch--; gain(f.kit.fu.sp); note(e, `↳ ${f.kit.name}: ataque extra +${f.kit.fu.sp} SP (Cargas: ${f.ch})`); } });
+    if (bk && bank > 0 && sp.cur < sp.max) {   // fim do turno de um aliado: o SP guardado volta até o limite
+      const x = Math.min(bank, sp.max - sp.cur); gain(x); bank -= x; note(e, `↳ ${bk.name}: SP guardado devolve +${x} (restam ${bank})`);
+    }
+    if (J && String(a.slot) === rinS) jt = false;   // o ataque conjunto renova quando o turno da Rin termina
     if (usesSP) e.sp = sp.cur;
   };
   U.forEach((u) => { u.base = u.spd; u.mods = []; });
@@ -54,7 +98,7 @@ function simulate(inp, opt) {
     flush(T);
     if (usesSP && a.k < 2) e0.sp = sp.cur;   // SP exibido na ação: depois do rótulo e das regras dessa ação
   }
-  return { ev, units: U, ign, usesSP, sp: sp.cur };
+  return { ev, units: U, ign, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!ultK };
 }
 
 // menor SPD (passo 0,01) de uma unidade que cumpre a condição; null se nem com `hi`.

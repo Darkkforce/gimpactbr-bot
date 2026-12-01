@@ -181,7 +181,7 @@ function buildInput(r0) {
   readRows("in", "Inimigo").forEach((u) => units.push({ name: u.name, spd: u.spd, k: 2, i: u.i, slot: 10 + u.i, S: 0 }));
   [...$("sm").querySelectorAll(".u")].forEach((d, i) => { const [a, b] = d.querySelectorAll("input"), ow = d.querySelector("select").value, v = Number(b.value); if (!(v > 0)) return; const o = ow === "" ? null : units.find((u) => u.slot === Number(ow)); if (ow !== "" && !o) return; units.push({ name: a.value.trim() || `Invocação ${i + 1}`, spd: o ? (o.spd * v) / 100 : v, k: 3, i, slot: 4 + i, S: 0, own: o ? o.slot : -1, pc: v }); });
   const RI = [...$("rules").querySelectorAll(".rl")]; r.RL.rules.forEach((ru) => { ru.ri = RI.indexOf(ru.el); });
-  return { r, units, rules: r.RL.rules, base: r.base, names: unitNames(), labels: LBL };
+  return { r, units, rules: r.RL.rules, base: r.base, names: unitNames(), labels: LBL, kits: window.HSRKits ? HSRKits.read() : [], ults: window.HSRKits ? HSRKits.ults : {} };
 }
 
 function render() {
@@ -219,9 +219,9 @@ function render() {
     if (e.mark) { h += `<tr class="mk"><td colspan="3">${esc(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
     const c = cyc(e.av);
     if (c !== last) { h += `<tr class="cy"><td colspan="3">${r.isAS ? `Até ${r.base} AV${r.hasAV ? "" : " (alcance da simulação)"}` : `${c + 1}º ciclo · até ${r.M.first + 100 * c} AV`}</td></tr>`; last = c; }
-    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>` : ""}</td></tr>`;
+    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>${sim.hasUlt ? `<button class="lb ub" type="button" data-k="${lk(e)}" title="Ult da Sparkle neste turno: ⚡1 = depois da 1ª flecha · ⚡0 = antes de gastar SP" style="${HSRKits.ults[lk(e)] === undefined ? "opacity:.4" : ""}">⚡${HSRKits.ults[lk(e)] === undefined ? "" : HSRKits.ults[lk(e)]}</button>` : ""}` : ""}</td></tr>`;
   });
-  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em 3 (máx. 5). Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
+  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação; os kits mudam esses valores). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
 }
 
 // ---- inimigos vindos de uma wiki (opcional): enemies.json ao lado deste arquivo ----
@@ -334,8 +334,10 @@ const sumNames = () => [...$("sm").querySelectorAll(".u")].map((d, i) => d.query
 const enemyNames = () => [...$("in").querySelectorAll(".u")].map((d, i) => d.querySelector("input").value.trim() || `Inimigo ${i + 1}`);
 const unitNames = () => [focusName(), ...[...$("al").querySelectorAll(".u")].map((d, i) => d.querySelector("input").value.trim() || `Aliado ${i + 1}`)];
 $("sim").addEventListener("click", (e) => {
+  const ub = e.target.closest(".ub");
+  if (ub) { HSRKits.cycleUlt(ub.dataset.k); render(); return; }
   const lb = e.target.closest(".lb");
-  if (lb) { const O = ["", "B", "S", "U"], k = lb.dataset.k; LBL[k] = O[(O.indexOf(LBL[k] || "") + 1) % 4]; render(); return; }
+  if (lb) { const k = lb.dataset.k, O = (window.HSRKits && HSRKits.cycle(Number(k.split(":")[0]))) || ["", "B", "S", "U"]; LBL[k] = O[(O.indexOf(LBL[k] || "") + 1) % O.length]; render(); return; }
   const rm = e.target.closest(".mrm");
   if (rm) { [...$("rules").querySelectorAll(".rl")][+rm.dataset.ri].remove(); if (!$("rules").children.length) addRule(); render(); return; }
   const ec = e.target.closest(".ec");
@@ -407,6 +409,7 @@ fillS();
 syncMode();
 render();
 </script>
+<script src="kits.js"></script>
 <script src="need.js"></script>
 <script src="rin.js"></script>
 <script src="../extras.js"></script>

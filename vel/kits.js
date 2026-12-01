@@ -1,0 +1,92 @@
+// vel/kits.js — presets de kit para a contagem de SP (piloto: Sparkle, Archer, Rin Tohsaka)
+// Valores conferidos nos dados do jogo (repositório Mar-7th/StarRailRes) e nas informações do Archer passadas pelo usuário.
+// Campos: cap (+limite de SP) · tech* (efeito da Técnica, só se marcada) · B/S/U: { sp (variação), atk (false = não ataca) }
+//   S.multi = máx. de usos no mesmo turno (rótulos S, S2…S5) · S.e1 = { at, sp } (recupera SP no uso nº at)
+//   S.enh = { min, to } (Skill aprimorada: com SP ≥ min gasta SP até sobrar `to`) · U.ch = Cargas ganhas ao usar a Ult
+//   bank = SP excedente da Ult que fica guardado (máx.) e volta quando o turno de um aliado termina abaixo do limite
+//   fu = ataque extra { c0 (Cargas iniciais), max, sp } · joint = ataque conjunto { by, sp, atMost, uses }
+//   e = { <eidolon>: ajuste } — vale do eidolon indicado em diante (cap e sp somam; o resto substitui)
+(function () {
+const KITS = {
+  sparkle: { name: "Sparkle", match: /sparkle/i, cap: 2, techStart: 3, bank: 10,   // kit atualizado (Novaflare): ids 11306xx
+    B: { sp: 1 }, S: { sp: -1, atk: false }, U: { sp: 6, atk: false },             // Ult +6; o excesso fica guardado (até `bank`)
+    e: { 4: { cap: 1, U: { sp: 1 } } } },                       // E4 (nos dados): Ult +1 SP e limite +1
+  archer: { name: "Archer", match: /archer|emiya/i, cap: 2, techCharges: 1,
+    B: { sp: 1 }, S: { sp: -2, multi: 5 }, U: { sp: 0, ch: 2 },
+    fu: { c0: 1, max: 4, sp: 1 },
+    e: { 1: { S: { e1: { at: 3, sp: 2 } } } } },                // E1: +2 SP depois do 3º uso da Skill no turno
+  rin: { name: "Rin", match: /\brin\b|tohsaka/i, cap: 2,
+    B: { sp: 1 }, S: { sp: -1, enh: { min: 7, to: 2 } }, U: { sp: 1 },
+    joint: { by: "archer", sp: 4, atMost: 3, uses: 5 } },
+};
+
+function resolve(id, eid, tech) {   // kit pronto para o motor, com eidolon e técnica aplicados
+  const d = KITS[id], k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0,
+    B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
+  if (d.bank) k.bank = d.bank;
+  if (d.fu) k.fu = { ...d.fu, c0: d.fu.c0 + (tech ? d.techCharges || 0 : 0) };
+  if (d.joint) k.joint = { ...d.joint };
+  Object.keys(d.e || {}).filter((n) => Number(n) <= eid).forEach((n) => {
+    const p = d.e[n]; if (p.cap) k.cap += p.cap;
+    for (const L of ["B", "S", "U"]) for (const f in p[L] || {}) k[L][f] = f === "sp" ? (k[L].sp || 0) + p[L][f] : p[L][f];
+  });
+  return k;
+}
+if (typeof module !== "undefined") module.exports = { KITS, resolve };
+if (typeof document === "undefined") return;
+
+// ---------------- UI ----------------
+const $ = (id) => document.getElementById(id);
+const sim = $("sim"), anchor = sim && sim.closest(".card");
+if (!anchor || typeof unitNames !== "function") return;
+const KO = Object.keys(KITS), SLOTS = [0, 1, 2, 3], ults = {}, UO = [undefined, 1, 0, 2, 3, 4, 5];
+const card = document.createElement("div"); card.className = "card";
+card.innerHTML = `<h2 style="margin-top:0">🧩 Kits (contagem de SP)</h2>
+<div class="hint">Aplica as regras de SP de cada personagem na simulação: limite de SP, SP inicial, custo das skills, recuperações e ataques extras. <b>Auto</b> reconhece o kit pelo nome do personagem. Só muda a contagem de SP (que aparece quando você usa os rótulos B/S/U), nunca a ordem de turnos.</div>
+<details style="margin:4px 0 8px"><summary class="hint" style="cursor:pointer">📖 O que cada kit faz</summary>
+<div class="hint" style="margin:4px 0"><b>Sparkle</b> (kit Novaflare) — limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill e Ult não atacam, então não ativam o ataque extra do Archer.</div>
+<div class="hint" style="margin:4px 0"><b>Archer</b> — limite de SP +2. Skill custa 2 SP e pode ser usada até 5 vezes no mesmo turno: o botão de rótulo passa por S, S2, S3, S4, S5. No E1, o 3º uso recupera 2 SP. Ataque extra: cada ataque de um aliado gasta 1 Carga e dá +1 SP; começa com 1 Carga, a Ult dá +2 (máx. 4) e a Técnica dá +1.</div>
+<div class="hint" style="margin:4px 0"><b>Rin</b> — limite de SP +2. Ult +1 SP. Skill aprimorada com SP ≥ 7: gasta SP até sobrar 2. Ataque conjunto com o Archer: +4 SP quando, depois de uma Skill dele, o SP está em 3 ou menos (ou no 5º uso); uma vez por turno da Rin.</div>
+<div class="hint" style="margin:4px 0"><b>⚡ Ult da Sparkle no turno</b> — com a Sparkle no time, cada ação de aliado ganha um botão ⚡. <b>⚡1</b> = a Ult entra depois da 1ª flecha (1º uso da Skill) do turno, <b>⚡2</b> depois da 2ª, e assim por diante; <b>⚡0</b> = antes de gastar SP no turno. Cada toque passa para a próxima opção: nenhum, ⚡1, ⚡0, ⚡2…⚡5.</div>
+<div class="hint" style="margin:4px 0"><b>Não modelado ainda</b> — Gem Energy da Rin (a Skill também fica aprimorada com 15+), E6 do Archer (+1 SP no início do turno) e inimigos derrotados antes do ataque extra.</div></details>
+${SLOTS.map((i) => `<div class="row"><div style="flex:2"><label id="ki_l${i}"></label><select id="ki_k${i}"><option value="auto">Auto (pelo nome)</option><option value="none">Nenhum</option>${KO.map((k) => `<option value="${k}">${KITS[k].name}</option>`).join("")}</select></div>
+<div><label>Eidolon</label><select id="ki_e${i}">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join("")}</select></div>
+<div><label>Técnica</label><select id="ki_t${i}"><option>Não</option><option>Sim</option></select></div></div><div class="hint" id="ki_i${i}" style="margin:-4px 0 6px"></div>`).join("")}`;
+anchor.previousElementSibling.before(card);
+
+function read() {   // kits em uso: [{ slot, kit }]
+  const nm = unitNames(), out = [];
+  SLOTS.forEach((i) => {
+    const c = $("ki_k" + i).value; if (c === "none") return;
+    const id = c === "auto" ? KO.find((k) => KITS[k].match.test(nm[i] || "")) : c; if (!id) return;
+    out.push({ slot: i, kit: resolve(id, Number($("ki_e" + i).value), $("ki_t" + i).value === "Sim") });
+  });
+  return out;
+}
+function refresh() {
+  const nm = unitNames(), used = read();
+  SLOTS.forEach((i) => {
+    $("ki_l" + i).textContent = i === 0 ? `Foco · ${nm[0] || "Você"}` : nm[i] !== undefined ? `Aliado ${i} · ${nm[i]}` : `Aliado ${i}`;
+    const u = used.find((x) => x.slot === i);
+    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}` : "Sem kit (rótulos: B +1, S −1, U 0).";
+  });
+}
+function cycle(slot) {   // rótulos disponíveis no botão da ação (Archer: S até S5)
+  const k = read().find((x) => x.slot === slot), m = k && k.kit.S.multi;
+  return m ? ["", "B", "S", ...Array.from({ length: m - 1 }, (_, j) => "S" + (j + 2)), "U"] : null;
+}
+function cycleUlt(key) { const n = UO[(UO.indexOf(ults[key]) + 1) % UO.length]; if (n === undefined) delete ults[key]; else ults[key] = n; }
+function setK(k) {
+  SLOTS.forEach((i) => { const v = (k && k[i]) || ["auto", "0", "Não"]; $("ki_k" + i).value = v[0]; $("ki_e" + i).value = v[1]; $("ki_t" + i).value = v[2]; });
+  refresh();
+}
+card.addEventListener("change", () => { refresh(); render(); });
+card.addEventListener("focusin", refresh);
+document.addEventListener("input", (e) => { if (!card.contains(e.target)) refresh(); });
+// os kits entram nos setups salvos e nos links (chave k); estados sem k voltam ao padrão
+const _snap = window.snap, _restore = window.restore;
+window.snap = function () { const o = _snap(); o.k = SLOTS.map((i) => [$("ki_k" + i).value, $("ki_e" + i).value, $("ki_t" + i).value]); o.u = { ...ults }; return o; };
+window.restore = function (o) { _restore(o); Object.keys(ults).forEach((x) => delete ults[x]); Object.assign(ults, (o && o.u) || {}); setK(o && o.k); };
+window.HSRKits = { read, cycle, cycleUlt, ults, resolve };
+refresh();
+})();
