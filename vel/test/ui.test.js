@@ -1,0 +1,89 @@
+// node vel/test/ui.test.js — abre o index.html REAL num DOM simulado (jsdom), sem rede, e usa a tela como uma pessoa usaria.
+// Pega o que os testes do motor não veem: erro de JavaScript, ordem dos <script>, kits.js/need.js/rin.js se pendurando na tela.
+const assert = require("assert"), fs = require("fs"), path = require("path");
+let JSDOM, VirtualConsole, ResourceLoader;
+try { ({ JSDOM, VirtualConsole, ResourceLoader } = require("jsdom")); } catch (e) { console.log("jsdom não instalado (cd vel && npm i) — teste de tela PULADO"); process.exit(0); }
+
+const dir = path.join(__dirname, ".."), file = path.join(dir, "index.html"), errors = [];
+class Local extends ResourceLoader { fetch(url) { return url.startsWith("file:") ? super.fetch(url) : Promise.resolve(Buffer.from("")); } }   // nada de rede: Telegram e fontes viram vazio
+const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.message + (e.detail ? " — " + (e.detail.stack || e.detail) : ""))); vc.on("error", (m) => errors.push(String(m)));
+
+(async () => {
+  const dom = await JSDOM.fromFile(file, { runScripts: "dangerously", resources: new Local(), pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(win) { win.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve([]) }); } });   // jsdom não tem fetch (o enemies.json opcional do index.html usa)
+  const w = dom.window, $ = (id) => w.document.getElementById(id);
+  await new Promise((r) => (w.document.readyState === "complete" ? r() : w.addEventListener("load", r)));
+  const fire = (el, type = "input") => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+  const set = (id, v, type) => { $(id).value = v; fire($(id), "input"); if (type && type !== "input") fire($(id), type); };   // como no navegador: um <select> dispara input e depois change
+
+  // 1) carrega e calcula
+  assert(/ações? garantidas?/.test($("res").textContent), "resultado não apareceu: " + $("res").textContent.slice(0, 120));
+  assert($("sim").querySelector("table"), "simulação não desenhou a tabela");
+
+  // 2) os kits aparecem e o "Auto" reconhece pelo nome
+  assert($("ki_k0"), "card de kits não foi criado");
+  set("nome", "Sparkle"); w.refresh && w.refresh();
+  fire($("ki_k0"), "change");
+  assert(/Kit aplicado: Sparkle/.test($("ki_i0").textContent), "Auto não reconheceu a Sparkle: " + $("ki_i0").textContent);
+  const help = [...w.document.querySelectorAll("details")].map((d) => d.textContent).join(" ");
+  assert(/Archer/.test(help) && /Gem Energy/.test(help) && /Novaflare/.test(help), "ajuda dos kits não foi gerada dos dados");
+
+  // 3) buildInput monta a entrada do motor com kits
+  const inp = w.buildInput(); assert(!inp.err, "buildInput deu erro: " + inp.err);
+  assert(inp.kits.length >= 1 && inp.kits[0].kit.id === "sparkle", "kit da Sparkle não entrou na entrada do motor");
+
+  // 4) aliados com rótulos: SP aparece e a Ult no turno aparece
+  const al = $("al").querySelectorAll(".u");
+  const fill = (row, n, s) => { const [a, b] = row.querySelectorAll("input"); a.value = n; b.value = s; fire(a); };
+  fill(al[0], "Archer", "140"); fill(al[1], "Rin", "130");
+  set("modo", "moc", "change");
+  assert($("sim").querySelector("table"), "tabela sumiu depois de preencher aliados");
+
+  // 5) modo Tuning (rin.js) abre e volta sem erro
+  set("modo", "rin", "change"); set("modo", "moc", "change");
+
+  // 5b) empate de AV: marca ⚖, e o seletor "inimigos primeiro" inverte a ordem
+  fill(al[0], "", ""); fill(al[1], "", "");   // limpa os aliados (o kit Auto da Rin dá +20,4 SPD e mudaria a ordem)
+  set("nome", "Foco"); set("spd", "100"); set("ciclos", "1"); set("tie", "list", "change");
+  const en = $("in").querySelectorAll(".u")[0]; { const [a, b] = en.querySelectorAll("input"); a.value = "Chefe"; b.value = "100"; fire(a); }
+  const firstWho = () => $("sim").querySelector("tr.me, tr.en, tr[class^=a]").children[1].textContent.trim();
+  assert(/⚖ empate/.test($("sim").textContent), "marca de empate não apareceu");
+  assert(/Foco/.test(firstWho()), "padrão: o aliado deveria agir primeiro, veio " + firstWho());
+  set("tie", "enemyFirst", "change"); assert(/Chefe/.test(firstWho()), "pior caso: o inimigo deveria agir primeiro, veio " + firstWho());
+  assert.strictEqual(w.snap().t, "enemyFirst"); w.restore(JSON.parse(JSON.stringify(w.snap()))); assert.strictEqual($("tie").value, "enemyFirst");
+  set("tie", "list", "change");
+
+  // 5c) truncamento: SPD altíssima em muitos ciclos passa de 250 ações e a tela avisa
+  set("spd", "500"); set("ciclos", "60"); assert(/parou no limite de segurança/.test($("sim").textContent), "aviso de truncamento não apareceu");
+  set("spd", "100"); set("ciclos", "1"); assert(!/parou no limite/.test($("sim").textContent), "aviso de truncamento apareceu sem motivo");
+
+  // 5d) calculadora de SPD necessária: caminho simples e caminho com faixas (solver trocado por um resultado com janela)
+  $("nd_c").value = "acts"; fire($("nd_c"), "change"); set("nd_n", "3"); $("nd_go").click();
+  assert(/🎯/.test($("nd_out").textContent) && !/Faixas/.test($("nd_out").textContent), "resultado simples esperado: " + $("nd_out").textContent.slice(0, 160));
+  const real = w.HSREngine.solveRanges; w.HSREngine.solveRanges = () => ({ ranges: [[94.99, 97.73], [98.11, 300]], min: 94.99, open: true, hi: 300 });
+  $("nd_go").click(); const nd = $("nd_out").textContent;
+  assert(/94\.99/.test(nd) && /97\.73/.test(nd) && /98\.11/.test(nd) && /Faixas/.test(nd), "faixas não apareceram: " + nd.slice(0, 200));
+  assert(/▶ 94\.99/.test(nd) || /ESTÁ fora|já cumpre/.test(nd), "faltou indicar onde a SPD atual está"); w.HSREngine.solveRanges = real;
+
+  // 5e) gráficos e comparação A × B (viz.js)
+  assert(/Use os rótulos/.test($("vz_spc").textContent), "sem rótulos, deveria avisar em vez de desenhar");
+  w.restore({ ...w.snap(), l: { "0:1": "S", "0:2": "B" } }); w.render();
+  assert($("vz_spc").querySelector("svg path") && $("vz_spc").querySelectorAll("circle").length >= 1, "curva de SP não foi desenhada");
+  assert(!/NaN|undefined/.test($("vz_spc").innerHTML), "SVG de SP com valor inválido");
+  $("vz_st").open = true; $("vz_st").dispatchEvent(new w.Event("toggle"));
+  assert($("vz_stc").querySelector("svg") && /atual 100/.test($("vz_stc").textContent), "degraus de SPD não apareceram: " + $("vz_stc").textContent.slice(0, 120));
+  set("spd", "130"); assert(/atual 130/.test($("vz_stc").textContent), "degraus não acompanham a SPD");
+  set("spd", "100"); $("vz_pin").click(); assert(/A fixado/.test($("vz_abc").textContent) && /Sem diferenças/.test($("vz_abc").textContent), "logo após fixar, não deve haver diferença");
+  set("spd", "150"); assert(/ações \(\+/.test($("vz_abc").textContent), "mudar a SPD deveria mostrar ações a mais: " + $("vz_abc").textContent.slice(0, 160));
+  $("vz_back").click(); assert.strictEqual($("spd").value, "100", "↩ Voltar ao A não restaurou a SPD");
+  assert(/Sem diferenças/.test($("vz_abc").textContent), "depois de voltar ao A, não deve haver diferença");
+  w.restore({ ...w.snap(), l: {} }); w.render();
+
+  // 6) salvar/compartilhar: snapshot e restore ida e volta
+  const snap = w.snap(); assert(snap.k && snap.n === "Foco", "snap não guardou os kits/nome");
+  w.restore(JSON.parse(JSON.stringify(snap))); assert.strictEqual($("nome").value, "Foco");
+
+  assert.deepStrictEqual(errors, [], "erros de JavaScript na tela:\n" + errors.join("\n"));
+  console.log("ok — tela: carrega, calcula, kits, empate ⚖ e pior caso, aviso de truncamento, faixas de SPD, gráficos e A × B, modo Tuning, salvar/restaurar — sem erros de JS");
+  dom.window.close();
+})().catch((e) => { console.error(e.message || e); if (errors.length) console.error("erros de JS:\n" + errors.join("\n")); process.exit(1); });
