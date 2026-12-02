@@ -34,7 +34,13 @@ function simulate(inp, opt) {
   // Energia (só com inp.energy): cada kit com kit.energy tem { cur, max, err }. B/S dão energia ao agir, a Ult gasta `max` e devolve energia.U; passar do máximo se perde.
   const EN = inp.energy, ENG = {}, r2 = (x) => Math.round(x * 100) / 100;
   if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cur: 0, err: Number(cf.err) || 0 }; ENG[q].cur = ENG[q].init = Math.min(en.max, Math.max(0, (en.max * (EN.startPct == null ? 50 : Number(EN.startPct) || 0)) / 100 + (en.start || 0) + (Number(cf.start) || 0))); } });   // começa com startPct% (padrão 50) da Energia máxima + o que o kit dá (en.start) + o extra da tela
-  const gainEn = (slot, base) => { const t = ENG[slot]; if (t && base > 0) t.cur = Math.min(t.max, t.cur + base * (1 + t.err / 100)); };
+  let curT = 0;   // AV da ação em curso: avisos que nascem fora de uma ação (Ult disponível) são marcados nele
+  const gainEn = (slot, base) => {   // devolve a Energia ganha (já com ERR); avisa quando a Ult passa a estar disponível
+    const t = ENG[slot]; if (!t || !(base > 0)) return 0;
+    const g = base * (1 + t.err / 100), was = t.cur; t.cur = Math.min(t.max, t.cur + g);
+    if (was < t.max && t.cur >= t.max) note({ av: curT }, `↳ ${t.kit.name}: Ult disponível (Energia ${t.max}/${t.max})`);
+    return g;
+  };
   const ults = inp.ults || {}, uw = insts.find((i) => i.m.ultWindow && i.m.ultWindow(i.kit));   // uw: kit cuja Ult o jogador marca para o turno de outro aliado (ults[ação] = nº de usos da Skill antes dela; 0 = antes de gastar)
   // Ult de um personagem (no turno dele ou marcada no turno de outro): o SP é tratado pela mecânica (ultSp) ou, sem ela, aplica kit.U.sp; depois os efeitos extras
   const castUlt = (slot, X) => {
@@ -47,25 +53,29 @@ function simulate(inp, opt) {
     if (X.when && KS[slot].U.atk !== false) attack(slot, KS[slot].U.tg, 0, 1, X);   // Ult marcada pelo ⚡ que ataca: conta como ataque de aliado (na Ult do próprio turno, quem conta é o fim da ação)
     runAll("anyUlt", { ...X, caster: slot });
     const ua = (inp.ultAdv || {})[slot];   // avanço que o equipamento dá na hora da Ult: all = % em todos os aliados (DDD) · self = % em quem usou (Eagle)
-    if (ua && (ua.all > 0 || ua.self > 0)) { if (ua.all > 0) advQ.push({ pct: ua.all }); if (ua.self > 0) advQ.push({ slots: [slot], pct: ua.self }); note(X.e, `↳ ${KS[slot].name}: avanço da Ult${ua.all > 0 ? ` ${ua.all}% no time todo` : ""}${ua.self > 0 ? ` · ${ua.self}% nela` : ""}`); }   // anyUlt: reação à Ult de QUALQUER aliado (ataque extra do Talento da Tribbie)
+    if (ua && (ua.all > 0 || ua.self > 0)) { if (ua.all > 0) advQ.push({ pct: ua.all }); if (ua.self > 0) advQ.push({ slots: [slot], pct: ua.self }); note(X.e, `↳ ${KS[slot].name}: avanço da Ult${ua.all > 0 ? ` ${ua.all}% no time todo` : ""}${ua.self > 0 ? ` · ${ua.self}% nela` : ""}`); }
+    bApply("U", slot, X.e.av, X.a.slot);   // anyUlt: reação à Ult de QUALQUER aliado (ataque extra do Talento da Tribbie)
     const ex = KS[slot].U.extra, t = ex && U.find((u) => u.slot === slot && u.k < 2);   // U.extra: a Ult dá turnos extras ao dono (E6 da Rin)
     if (t) { xtra.set(t, (xtra.get(t) || 0) + ex); X.note(X.e, `↳ ${KS[slot].name}: Ult dá ${ex} turno extra`); }
   };
-  const note = (e, text) => ev.push({ mark: true, av: e.av, ri: -1, text });
+  const note = (e, text) => { const m = { mark: true, av: e.av, ri: -1, text }; ev.push(m); return m; };   // devolve a linha: quem chama pode completar o texto depois
   // Ataques de aliado: quantos alvos foram atingidos depende do tipo do ataque (tg: "st" 1 · "blast" até 3 · "aoe" todos) e dos inimigos preenchidos na tela (sem inimigo = 1).
   // allyEnergy dá a energia "por alvo atingido" de quem tem kit.energy.ally (Tribbie); attack também avisa as mecânicas (hook allyAttack: ataque extra do Archer).
   const nEn = U.filter((u) => u.k === 2).length, hitsOf = (tg) => (tg === "aoe" ? Math.max(1, nEn) : tg === "blast" ? Math.min(3, Math.max(1, nEn)) : 1);
-  const allyEnergy = (src, tg, extra, times, X) => Object.keys(ENG).forEach((q) => {
+  // sink (lista de textos): em vez de uma linha própria, a energia entra na linha do ataque que a causou (ataque extra, ataque conjunto)
+  const allyEnergy = (src, tg, extra, times, X, sink) => Object.keys(ENG).forEach((q) => {
     const al = ENG[q].kit.energy.ally; if (+q === src || !al) return;
-    const h = hitsOf(tg) * times + extra; gainEn(+q, al * h);
-    note(X.e, `↳ ${ENG[q].kit.name}: +${r2(al * h * (1 + ENG[q].err / 100))} Energia (${h} alvo${h > 1 ? "s" : ""} atingido${h > 1 ? "s" : ""} por ${KS[src] ? KS[src].name : "aliado"})`);
+    const h = hitsOf(tg) * times + extra, g = al * h * (1 + ENG[q].err / 100);
+    if (sink) sink.push(`${ENG[q].kit.name} +${r2(g)}${h > 1 ? ` (${h} alvos)` : ""}`);
+    else note(X.e, `↳ ${ENG[q].kit.name}: +${r2(g)} Energia (${h} alvo${h > 1 ? "s" : ""} atingido${h > 1 ? "s" : ""} por ${KS[src] ? KS[src].name : "aliado"})`);
+    gainEn(+q, al * h);
   });
-  const attack = (src, tg, extra, times, X) => { runAll("allyAttack", { ...X, attacker: src, tg }); allyEnergy(src, tg, extra, times, X); };
+  const attack = (src, tg, extra, times, X, sink) => { runAll("allyAttack", { ...X, attacker: src, tg }); allyEnergy(src, tg, extra, times, X, sink); };
   let enhNow = false;   // a ação atual usou a Skill aprimorada (gatilho de buffs de SPD)
   const spStep = (a, e, xj) => {   // xj: nº do turno extra (1, 2…) — o rótulo dele é "slot:n" + "x" + xj
     enhNow = false; if (a.k >= 2) return;
     const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n + (xj ? "x" + xj : ""), raw = labels[key] || "", L = xj && raw[0] === "U" ? "" : raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;   // turno extra: sem Ult (E6 da Rin)
-    const X = { a, e, L, n, kit, d, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex) => attack(s, tg, ex || 0, 1, X), allyEnergy: (s, tg, ex) => allyEnergy(s, tg, ex || 0, 1, X), uses: 0, bounces: 0, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s] };   // contexto que as mecânicas recebem
+    const X = { a, e, L, n, kit, d, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex, sink) => attack(s, tg, ex || 0, 1, X, sink), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s] };   // contexto que as mecânicas recebem
     // Ults marcadas para esta ação: a do kit com janela (Sparkle, número em `ults`) e as da lista `ultList` (qualquer personagem, quantas quiser)
     const ents = [];
     if (uw && ults[key] !== undefined && ults[key] !== "") ents.push({ slot: uw.slot, at: Number(ults[key]) });
@@ -100,6 +110,7 @@ function simulate(inp, opt) {
     runAll("afterAction", X);                // ataque extra, SP guardado voltando, renovação do ataque conjunto…
     if (L && (!d || d.atk !== false)) allyEnergy(a.slot, X.enh ? (d && d.enh && d.enh.tg) || "aoe" : d && d.tg, X.bounces || 0, L === "S" ? Math.max(1, X.uses || 1) : 1, X);   // energia por ataque de aliado (Tribbie): por alvo atingido
     if (L === "S" && d && d.adv) { const tg = (inp.skillAdv || {})[a.slot], tu = tg === undefined || tg === "" ? null : U.find((u) => u.slot === Number(tg)); if (tu && tu.slot !== a.slot) { advQ.push({ slots: [tu.slot], pct: d.adv.pct }); note(e, `↳ ${kit.name}: Skill avança ${tu.name} em ${d.adv.pct}%`); } }   // na própria usuária a Sparkle não avança
+    if (L === "S") bApply("S", a.slot, e.av, a.slot);   // buffs do kit que a Skill dá (Numinosity, bônus de CRIT DMG da Sparkle)
     if (usesSP) e.sp = sp.cur;
   };
   U.forEach((u) => { u.base = u.spd; u.mods = []; });
@@ -132,7 +143,7 @@ function simulate(inp, opt) {
       }
     });
   };
-  const runX = () => { while (pendX.length) { const { u, ex, j, T } = pendX.shift(); spStep(u, ex, j); afterBuffs(u, T); applyAdv(T); ex.sp = sp.cur; if (ENG[u.slot]) { ex.en = r2(ENG[u.slot].cur); ex.enMax = ENG[u.slot].max; } runOwn("expose", u.slot, { e: ex }); flush(T); } };   // flush: a Ult não sai em turno extra, mas outro efeito pode dar mais turnos
+  const runX = () => { while (pendX.length) { const { u, ex, j, T } = pendX.shift(); curT = T; spStep(u, ex, j); afterBuffs(u, T); applyAdv(T); ex.buffs = bSnap(u); ex.sp = sp.cur; if (ENG[u.slot]) { ex.en = r2(ENG[u.slot].cur); ex.enMax = ENG[u.slot].max; } runOwn("expose", u.slot, { e: ex }); flush(T); } };   // flush: a Ult não sai em turno extra, mas outro efeito pode dar mais turnos
   // Buffs de SPD — do kit (kit.spdBuff) e manuais (inp.spdBuffs). SPD em batalha = base × (1 + p%) + f (SPD fixo).
   // Duração em ações do próprio alvo: um buff dado na ação do alvo vale para as PRÓXIMAS `turns` ações; renova (não acumula) com a mesma origem.
   const fmt2 = (x) => Math.round(x * 100) / 100, spdInfo = [], BF = [];
@@ -146,7 +157,28 @@ function simulate(inp, opt) {
   const bTxt = (b) => `SPD +${b.f ? fmt2(b.f) : fmt2(b.p) + "%"}${b.turns ? ` por ${b.turns} ações` : " (sempre)"} · ${b.src}`;
   BF.filter((b) => b.on === "start").forEach((b) => { const t = U.find((u) => u.slot === b.slot); if (t) { addMod(t, b, 0, false); spdInfo.push(`${t.name}: ${bTxt(b)}`); } });
   const spdStart = U.filter((u) => u.k < 2).map((u) => ({ name: u.name, spd: u.spd }));   // SPD em batalha no início (com buffs)
-  const afterBuffs = (a, T) => BF.forEach((b) => { if (b.slot === a.slot && ((b.on === "after" && a.n === b.n) || (b.on === "enh" && enhNow))) { addMod(a, b, T, true); note({ av: T }, `↳ ${a.name}: ${bTxt(b)}`); } });
+  const afterBuffs = (a, T) => BF.forEach((b) => { if (b.slot === a.slot && ((b.on === "after" && a.n === b.n) || (b.on === "enh" && enhNow))) { const had = a.mods.some((m) => m.src === b.src); addMod(a, b, T, true); note({ av: T }, `↳ ${a.name}: ${bTxt(b)}${had ? " · renovado" : ""}`); } });
+  // ── Buffs com duração (kit.buffs): { id, name, icon, on: "U" | "S" | "start" (ou lista), who: "self" | "allies" | "target" | "enemies", turns,
+  //    tick: "start" (diminui no INÍCIO de cada turno de quem tem o buff: Zona/Numinosity da Tribbie) | "end" (no fim), needTech (só no início da batalha, com a Técnica), field (aparece em todas as linhas) }.
+  // Quem usa a Ult/Skill no meio do turno de outro não gasta a duração: ela só diminui nos turnos de quem tem o buff. SPD (kit e manual) usa a mesma exibição via mods.
+  const BL = [];
+  const bHolders = (def, owner) => def.who === "allies" ? U.filter((u) => u.slot >= 0 && u.slot <= 3) : def.who === "enemies" ? U.filter((u) => u.k === 2) : def.who === "target" ? U.filter((u) => { const v = (inp.skillAdv || {})[owner]; return v !== undefined && v !== "" && u.slot === Number(v); }) : U.filter((u) => u.slot === owner);
+  const bApply = (when, owner, T, actor) => { const k = KS[owner]; if (!k) return; (k.buffs || []).forEach((def) => {
+    if (!([].concat(def.on)).includes(when) || (when === "start" && def.needTech && !k.tech)) return;
+    bHolders(def, owner).forEach((h) => {
+      const key = owner + ":" + def.id + ":" + h.slot, old = BL.find((b) => b.key === key), left = def.turns + (def.tick === "end" && h.slot === actor ? 1 : 0);   // "end" aplicado no turno do próprio dono: esse turno não conta
+      if (old) old.left = left; else BL.push({ key, def, owner, holder: h, left });
+      note({ av: T }, `↳ ${k.name}: ${def.name}${h.slot !== owner ? ` em ${h.name}` : ""} · ${old ? `renovado (volta a ${def.turns} turnos)` : `ativo por ${def.turns} turnos`}`);
+    });
+  }); };
+  const bTick = (a, T, phase) => BL.filter((b) => b.holder === a && b.def.tick === phase).forEach((b) => { if (--b.left <= 0) { BL.splice(BL.indexOf(b), 1); note({ av: T }, `↳ ${KS[b.owner].name}: ${b.def.name}${a.slot !== b.owner ? ` em ${a.name}` : ""} · expirou`); } });
+  const modName = (m) => `SPD ${m.p ? (m.p > 0 ? "+" : "") + r2(m.p) + "%" : "+" + r2(m.f || 0)}${m.src ? ` (${m.src})` : ""}`;
+  const bSnap = (a) => {   // chips da linha: buffs de quem agiu + buffs de campo (Zona…) + SPD com duração
+    const own = BL.filter((b) => b.holder === a).map((b) => ({ n: b.def.name, ic: b.def.icon || "✚", l: b.left, f: false, o: KS[b.owner].name }));
+    const fld = {}; BL.filter((b) => b.def.field && b.holder !== a).forEach((b) => { const k = b.owner + ":" + b.def.id; if (!fld[k] || fld[k].l < b.left) fld[k] = { n: b.def.name, ic: b.def.icon || "✚", l: b.left, f: true, o: KS[b.owner].name }; });
+    return [...own, ...Object.values(fld), ...a.mods.filter((m) => m.left < 1e8).map((m) => ({ n: modName(m), ic: "🚀", l: m.left, f: false }))];
+  };
+  Object.keys(KS).forEach((q) => bApply("start", +q, 0, -1));
   let nAct = 0, guard = 0;
   // e0.tie = nomes das unidades com quem a ação empatou no AV.
   // Empate de AV (diferença ≤ 1e-9): por padrão age quem vem primeiro na lista (foco, aliados, inimigos, invocações).
@@ -157,9 +189,10 @@ function simulate(inp, opt) {
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); spStep(a, e0); afterBuffs(a, T);
+    const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); curT = T; bTick(a, T, "start"); spStep(a, e0); afterBuffs(a, T);
     a.next = T + 10000 / a.spd;
-    if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
+    if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods.filter((m) => m.left <= 0).forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
+    bTick(a, T, "end");
     applyAdv(T);
     const mine = (ru) => ru.a === a.slot && (!ru.ns || ru.ns.has(a.n)), src = `${a.name} (${a.n}ª ação)`;
     rules.forEach((ru) => { if (mine(ru) && ru.w === "d") fire(ru, T, src); });
@@ -167,6 +200,7 @@ function simulate(inp, opt) {
     rules.forEach((ru) => { if (mine(ru) && ru.w !== "d") fire(ru, T, src); });
     avEv.forEach((x) => { if (!x.done && x.av <= T + 1e-9) { x.done = true; fire(x.ru, T, `no AV ${x.av}`); } });
     flush(T);
+    e0.buffs = bSnap(a);
     if (usesSP && a.k < 2) { e0.sp = sp.cur; if (ENG[a.slot]) { e0.en = r2(ENG[a.slot].cur); e0.enMax = ENG[a.slot].max; } runOwn("expose", a.slot, { e: e0 }); }   // SP exibido na ação: depois do rótulo e das regras dessa ação
     runX();
   }

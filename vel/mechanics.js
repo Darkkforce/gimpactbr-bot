@@ -35,9 +35,11 @@ const register = (m) => { if (list.some((x) => x.key === m.key)) throw new Error
 // kit.fu = { c0 (Cargas iniciais), max, sp }. Cada ataque de OUTRO aliado gasta 1 Carga e dá +sp. A Ult do dono dá Cargas (kit.U.ch).
 const fuHit = (i, X, who) => {
   if (i.slot === who || !(i.ch > 0)) return;
-  i.ch--; X.gain(i.kit.fu.sp); if (i.kit.energy && i.kit.energy.fu) X.addEnergy(i.slot, i.kit.energy.fu);
-  X.note(X.e, `↳ ${i.kit.name}: ataque extra +${i.kit.fu.sp} SP (Cargas: ${i.ch})`);
-  X.allyEnergy(i.slot, i.kit.fu.tg);   // o próprio ataque extra também é um ataque de aliado (Tribbie ganha energia)
+  i.ch--; X.gain(i.kit.fu.sp);
+  const m = X.note(X.e, `↳ ${i.kit.name}: ataque extra +${i.kit.fu.sp} SP (Cargas: ${i.ch})`), parts = [];
+  const g = i.kit.energy && i.kit.energy.fu ? X.addEnergy(i.slot, i.kit.energy.fu) : 0; if (g) parts.push(`${i.kit.name} +${r2(g)}`);
+  X.allyEnergy(i.slot, i.kit.fu.tg, 0, parts);   // o próprio ataque extra também é um ataque de aliado (Tribbie ganha energia)
+  if (parts.length) m.text += ` · Energia: ${parts.join(", ")}`;   // quem recebe, na mesma linha
 };
 register({
   key: "fu",
@@ -101,7 +103,7 @@ register({
   create: (kit, slot, { kits }) => { const q = Object.keys(kits).find((s) => kits[s].id === kit.joint.by); return { jt: false, arc: q === undefined ? undefined : +q }; },
   skillUse: (i, X) => {
     const J = i.kit.joint; if (X.a.slot !== i.arc || i.jt) return;
-    if (X.sp.cur <= J.atMost || X.j === J.uses) { i.jt = true; X.gain(J.sp); X.note(X.e, `↳ ataque conjunto (${i.kit.name} + ${X.kit.name}): +${J.sp} SP`); X.attack(i.slot, J.tg); }   // o ataque conjunto é um ataque de aliado: ativa o ataque extra do Archer
+    if (X.sp.cur <= J.atMost || X.j === J.uses) { i.jt = true; X.gain(J.sp); const m = X.note(X.e, `↳ ataque conjunto (${i.kit.name} + ${X.kit.name}): +${J.sp} SP`), parts = [], g = i.kit.energy && i.kit.energy.joint ? X.addEnergy(i.slot, i.kit.energy.joint) : 0; if (g) parts.push(`${i.kit.name} +${r2(g)}`); X.attack(i.slot, J.tg, 0, parts); if (parts.length) m.text += ` · Energia: ${parts.join(", ")}`; }   // o ataque conjunto é um ataque de aliado: ativa o ataque extra do Archer
   },
   afterAction: (i, X) => { if (X.a.slot === i.slot) i.jt = false; },
 });
@@ -115,9 +117,8 @@ register({
   create: () => ({ used: new Set() }),
   anyUlt: (i, X) => {
     const c = X.caster, strike = (why) => {
-      const b = X.energyOf(i.slot);   // sem o modelo de Energia o ataque extra só vale como ataque de aliado
-      if (b !== undefined) X.addEnergy(i.slot, i.kit.fua.en);
-      X.note(X.e, `↳ ${i.kit.name}: ataque extra do Talento (${why})${b !== undefined ? ` · Energia ${r2(b)} → ${r2(X.energyOf(i.slot))}` : ""}`);
+      const b = X.energyOf(i.slot), m = X.note(X.e, `↳ ${i.kit.name}: ataque extra do Talento (${why})`);   // sem o modelo de Energia o ataque extra só vale como ataque de aliado
+      if (b !== undefined) { X.addEnergy(i.slot, i.kit.fua.en); m.text += ` · Energia ${r2(b)} → ${r2(X.energyOf(i.slot))}`; }
       X.attack(i.slot, i.kit.fua.tg);   // é um ataque: ativa o ataque extra do Archer
     };
     if (c === i.slot) { i.used.clear(); if (i.kit.fua.self) strike("depois da própria Ult · E6"); return; }

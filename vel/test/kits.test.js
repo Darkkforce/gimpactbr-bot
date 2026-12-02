@@ -25,6 +25,9 @@ assert(chk((d) => { d.e = { 2: { capp: 1 } }; }).warnings.some((e) => /capp/.tes
 assert(chk((d) => { d.joint = { by: "ninguem", sp: 1, atMost: 3, uses: 1 }; }).errors.some((e) => /não existe/.test(e)));
 assert(chk((d) => { d.fu = { c0: 1 }; }).errors.some((e) => /fu precisa/.test(e)));
 assert(chk((d) => { d.S.adv = { pct: "50" }; }).errors.some((e) => /S\.adv precisa/.test(e)));
+assert(chk((d) => { d.buffs = [{ id: "z", name: "Z", on: "U", who: "self", turns: 0, tick: "end" }]; }).errors.some((e) => /buffs\[0\]\.turns precisa/.test(e)));
+assert(chk((d) => { d.buffs = [{ id: "z", name: "Z", on: "X", who: "self", turns: 2, tick: "end" }]; }).errors.some((e) => /buffs\[0\]\.on precisa/.test(e)));
+assert.strictEqual(chk((d) => { d.buffs = [{ id: "z", name: "Z", on: ["S", "start"], who: "allies", turns: 2, tick: "start", needTech: true, field: true }]; }).errors.length, 0);
 assert(chk((d) => { d.B.tg = "todos"; }).errors.some((e) => /B\.tg precisa/.test(e)));
 assert(chk((d) => { d.fua = { en: 5, tg: "x" }; }).errors.some((e) => /fua\.tg precisa/.test(e)));
 assert(chk((d) => { d.fua = { en: "5" }; }).errors.some((e) => /fua precisa/.test(e)));

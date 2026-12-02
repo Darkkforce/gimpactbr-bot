@@ -223,11 +223,11 @@ assert.strictEqual(marks(mkJ(1, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }), /Tribb
 assert.strictEqual(marks(mkJ(0, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }), /Tribbie: \+1\.5 Energia \(1 alvo atingido por Rin\)/), 1);              // sem inimigos preenchidos: conta 1
 assert.strictEqual(marks(mkJ(5, { "0:1": "B" }), /Tribbie: \+.*por Tribbie/), 0);                                                                     // ataque da própria Tribbie não dá energia a ela
 // Ult da Rin (⚡) é ataque: ativa o ataque extra do Archer (1 Carga, +1 SP) e ele também dá 1,5 por alvo à Tribbie
-let jr = mkJ(3, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }); assert.strictEqual(marks(jr, /Archer: ataque extra \+1 SP \(Cargas: 0\)/), 1); assert.strictEqual(marks(jr, /Tribbie: \+1\.5 Energia \(1 alvo atingido por Archer\)/), 1);
+let jr = mkJ(3, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }); assert.strictEqual(marks(jr, /Archer: ataque extra \+1 SP \(Cargas: 0\)/), 1); assert.strictEqual(marks(jr, /Archer: ataque extra \+1 SP \(Cargas: 0\) · Energia: Archer \+5, Tribbie \+1\.5/), 1);   // a energia do ataque extra e quem a recebe, na mesma linha
 // Skill do Archer (SP 3 → 1 ≤ 3): ataque conjunto Rin + Archer (+4 SP, em área) ATIVA o ataque extra do Archer (+1 SP)
 jr = mkJ(3, { "2:1": "S" }); assert(jr.ev.some((x) => x.mark && /ataque conjunto/.test(x.text)));
 assert.strictEqual(marks(jr, /Archer: ataque extra \+1 SP \(Cargas: 0\)/), 1); assert.strictEqual(act(jr, "Archer")[0].sp, 6);          // 3 − 2 + 4 + 1
-assert.strictEqual(marks(jr, /Tribbie: \+4\.5 Energia \(3 alvos atingidos por Rin\)/), 1);                                             // o ataque conjunto é em área: 3 alvos
+assert.strictEqual(marks(jr, /ataque conjunto.* · Energia: Rin \+10, Tribbie \+4\.5 \(3 alvos\)/), 1);   // conjunto: +10 para a Rin e 1,5 × 3 alvos para a Tribbie                                             // o ataque conjunto é em área: 3 alvos
 // Skill aprimorada da Rin: todos os inimigos + 1 alvo por repetição (Gem 20 + 2/SP: ver mecânica)
 jr = mkJ(2, { "1:1": "S" }, { energy: { startPct: 0, cfg: {} } }); assert(marks(jr, /Tribbie: \+\d/) >= 1);
 // Archer com Skill ×2: dois ataques → energia da Tribbie por uso
@@ -251,6 +251,28 @@ const sk = (tg) => simulate({ units: [{ name: "Sparkle", spd: 150, k: 0, i: 0, s
 assert(Math.abs(act(sk(), "Archer")[0].av - 76.9231) < 1e-3);                                                                    // sem alvo: nada
 assert(Math.abs(act(sk(1), "Archer")[0].av - 66.6667) < 1e-3 && marks(sk(1), /Sparkle: Skill avança Archer em 50%/) === 1);      // 76,92 − 38,46 = 38,46 → não pode passar da hora atual (66,67)
 assert(Math.abs(act(sk(0), "Archer")[0].av - 76.9231) < 1e-3 && marks(sk(0), /Skill avança/) === 0);                             // nela mesma: sem avanço
+// ---------- Ult disponível · buffs com duração (Zona/Numinosity, SPD) ----------
+let ur = mkJ(3, { "1:1": "B" }, { energy: { startPct: 0, cfg: { 0: { start: 89.5 }, 1: { start: 160 } } } });   // Tribbie com 119,5: o Básico da Rin (+1,5) enche
+assert.strictEqual(marks(ur, /Tribbie: Ult disponível \(Energia 120\/120\)/), 1);
+ur = mkJ(3, { "1:1": "B" }, { energy: { startPct: 0, cfg: { 0: { start: 90 }, 1: { start: 160 } } } }); assert.strictEqual(marks(ur, /Tribbie: Ult disponível/), 0);   // já começa cheia: não há cruzamento, não avisa
+// Zona da Tribbie: 2 turnos, diminui no INÍCIO de cada turno dela; Ult dela no turno do Archer
+const ZT = (ul, tech) => simulate({ units: [{ name: "Tribbie", spd: 150, k: 0, i: 0, slot: 0, S: 0 }, { name: "Archer", spd: 130, k: 1, i: 0, slot: 1, S: 0 }, { name: "Inimigo", spd: 10, k: 2, i: 0, slot: 10, S: 0 }], rules: [], base: 250, names: ["Tribbie", "Archer"], labels: {},
+  kits: [{ slot: 0, kit: kit("tribbie", 0, tech) }, { slot: 1, kit: kit("archer") }], energy: { startPct: 100, cfg: {} }, ultList: ul });
+let zt = ZT({ "1:1": [{ slot: 0, at: 0 }] });
+assert.strictEqual(marks(zt, /Tribbie: Zona · ativo por 2 turnos/), 1);
+assert(act(zt, "Archer")[0].buffs.some((b) => b.n === "Zona" && b.f && b.l === 2));                 // chip de campo na linha do Archer logo depois
+assert(act(zt, "Tribbie")[1].buffs.some((b) => b.n === "Zona" && !b.f && b.l === 1));               // início do 2º turno dela: 2 → 1
+assert(act(zt, "Archer")[1].buffs.some((b) => b.n === "Zona" && b.l === 1));
+near(zt.ev.find((x) => x.mark && /Zona · expirou/.test(x.text)).av, 200, "Zona expira no início do 3º turno dela");
+zt = ZT({ "1:1": [{ slot: 0, at: 0 }], "1:2": [{ slot: 0, at: 0 }] });                              // 2ª Ult antes de expirar: renova
+assert.strictEqual(marks(zt, /Zona · renovado \(volta a 2 turnos\)/), 1); assert.strictEqual(marks(zt, /Zona · expirou/), 0);
+// Numinosity só entra no início com a Técnica
+assert.strictEqual(marks(ZT({}, false), /Numinosity/), 0);
+zt = ZT({}, true); assert.strictEqual(marks(zt, /Numinosity · ativo por 3 turnos/), 1); near(zt.ev.find((x) => x.mark && /Numinosity · expirou/.test(x.text)).av, 200, "3 turnos: some no início do 3º");
+// SPD com duração: chip mostra os turnos que restam e o aviso de que expirou
+const sbs = sb({ spdBuffs: [MBF({ turns: 2 })] }), sbr = sbs.ev.filter((x) => !x.mark);
+assert.strictEqual(sbr[0].buffs.find((b) => /SPD/.test(b.n)).l, 1); assert.strictEqual(sbr[1].buffs.filter((b) => /SPD/.test(b.n)).length, 0);
+assert.strictEqual(marks(sbs, /SPD .*\(manual 1\) · expirou/), 1);
 // ---------- SPD em batalha no início ----------
 const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
 assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados

@@ -60,12 +60,14 @@ tr.mk td{border-left:2px solid var(--line);margin-left:6px}
 .eb{position:relative;flex:1 1 90px;min-width:90px;height:10px;border-radius:5px;background:var(--line)}.eb .f{position:absolute;left:0;top:0;bottom:0;border-radius:5px;opacity:.85}.eb .t{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--fg)}
 .enr .et{flex:0 0 auto;font-variant-numeric:tabular-nums}.enr .rd{flex:1 1 100%;color:var(--hint);font-size:11px;padding-left:84px;margin-top:-2px}
 .chip.en{background:linear-gradient(90deg,color-mix(in srgb,#0891b2 40%,transparent) var(--p,0%),color-mix(in srgb,#0891b2 12%,transparent) var(--p,0%))}.chip.en.full{font-weight:700;box-shadow:inset 0 0 0 1px #0891b2}
+.chip.bf{background:color-mix(in srgb,#16a34a 24%,transparent)}.chip.bf.fld{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,#16a34a 55%,transparent)}.chip.bf.last{background:color-mix(in srgb,#dc2626 22%,transparent);color:#dc2626;font-weight:600;box-shadow:none}
+tr.mk.rdy td{color:#0891b2;font-weight:600}tr.mk.exp td{color:#d97706}tr.mk.ren td{color:#16a34a}tr.mk.new td{color:#16a34a}
 .mi{display:inline-block;width:1.4em;text-align:center}tr.mk td{font-size:12px;color:var(--hint)}
-/* telas largas: entradas à esquerda, resultado num card fixo à direita que vai até o fim da tela */
+/* telas largas: entradas à esquerda, resultado num painel FIXO à direita até o fim da tela (fora do fluxo: o tamanho dele nunca mexe na coluna da esquerda) */
 @media(min-width:980px){
-body{display:grid;grid-template-columns:minmax(340px,5fr) minmax(420px,6fr);column-gap:10px;align-items:start;max-width:1500px;margin:0 auto}
-body>*{grid-column:1}body>h1{grid-column:1/-1}
-body>#simCard{grid-column:2;grid-row:2/span 40;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;margin-bottom:0}
+:root{--pw:clamp(420px,48vw,760px)}
+body{padding-right:calc(var(--pw) + 18px)}
+#simCard{position:fixed;top:8px;right:8px;bottom:8px;width:var(--pw);box-sizing:border-box;overflow:auto;margin:0}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
@@ -217,14 +219,16 @@ function render() {
   const lk = (e) => (e.k === 0 ? 0 : e.i + 1) + ":" + e.n + (e.x ? "x" + e.x : "");   // turno extra: "slot:nxJ"
   const uc = (u) => (u.k === 0 ? "#2563eb" : u.k === 1 ? ["#16a34a", "#d97706", "#9333ea"][u.i] : u.k === 2 ? "#dc2626" : "#0891b2");
   const tlHtml = `<div class="hint" style="margin-top:8px">Linha do tempo · 0 → ${r.base} AV</div>` + U.map((u) => `<div class="tlr"><span>${u.k === 2 ? "👾" : u.k === 3 ? "🔹" : ""}${esc(u.name)}</span><div class="bar">${ev.filter((e) => !e.mark && e.k === u.k && e.i === u.i).map((e) => `<i style="left:${Math.min(100, (e.av / r.base) * 100)}%;background:${uc(u)}" title="${e.av.toFixed(1)} AV"></i>`).join("")}</div></div>`).join("");
-  const mkI = (t) => { const x = t.replace(/^↳\s*/, ""), ic = /ataque extra|conjunto/.test(x) ? "✦" : /Ult/.test(x) ? "⚡" : /Energia/.test(x) ? "🔋" : /SP/.test(x) ? "◆" : "↳"; return `<span class="mi">${ic}</span>${esc(x)}`; };
+  const mkI = (t) => { const x = t.replace(/^↳\s*/, ""), ic = /Ult disponível/.test(x) ? "⚡" : /expirou/.test(x) ? "⌛" : /renovado/.test(x) ? "↻" : /ativo por/.test(x) ? "✚" : /ataque extra|conjunto/.test(x) ? "✦" : /Ult/.test(x) ? "⚡" : /Energia/.test(x) ? "🔋" : /SPD/.test(x) ? "🚀" : /SP/.test(x) ? "◆" : "↳"; return `<span class="mi">${ic}</span>${esc(x)}`; };
+  const mkC = (t) => (/Ult disponível/.test(t) ? " rdy" : /expirou/.test(t) ? " exp" : /renovado/.test(t) ? " ren" : /ativo por/.test(t) ? " new" : "");
+  const bchip = (b) => `<span class="chip bf${b.f ? " fld" : ""}${b.l <= 1 ? " last" : ""}" title="${esc(b.n)}${b.o ? " · de " + esc(b.o) : ""} · ${b.l} turno${b.l === 1 ? "" : "s"} restante${b.l === 1 ? "" : "s"}${b.l <= 1 ? " · acaba no próximo turno de quem o tem" : ""}">${b.ic} ${b.l}</span>`;
   let h = `<table><tr><th>AV</th><th>Unidade</th><th>Ação</th></tr>`, last = -1;
   ev.forEach((e) => {
-    if (e.mark) { h += `<tr class="mk"><td colspan="3">${mkI(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
+    if (e.mark) { h += `<tr class="mk${mkC(e.text)}"><td colspan="3">${mkI(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
     const c = cyc(e.av);
     if (c !== last) { h += `<tr class="cy"><td colspan="3">${r.isAS ? `Até ${r.base} AV${r.hasAV ? "" : " (alcance da simulação)"}` : `${c + 1}º ciclo · até ${r.M.first + 100 * c} AV`}</td></tr>`; last = c; }
     const key = lk(e), lab = LBL[key] || "", mm = /^S(\d)$/.exec(lab), shown = e.enh ? "Skill aprimorada" : lab === "B" ? "Básico" : lab === "S" ? "Skill" : mm ? `Skill ×${mm[1]}` : lab === "U" ? "Ult" : "·";
-    const chips = (e.sp !== undefined ? `<span class="chip ${e.short ? "bad" : "sp"}" title="Pontos de Habilidade depois da ação">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : "") + (e.gem !== undefined ? `<span class="chip gem" title="Gem Energy da Rin">💎 ${e.gem}</span>` : "") + (e.en !== undefined ? `<span class="chip en${e.en >= e.enMax ? " full" : ""}" style="--p:${Math.round((100 * e.en) / e.enMax)}%" title="Energia depois da ação${e.en >= e.enMax ? " · Ult pronta" : ""}">🔋 ${e.en}/${e.enMax}${e.en >= e.enMax ? " ⚡" : ""}</span>` : "") + (e.ushort ? `<span class="chip bad">⚠ Ult sem Energia</span>` : "");
+    const chips = (e.sp !== undefined ? `<span class="chip ${e.short ? "bad" : "sp"}" title="Pontos de Habilidade depois da ação">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : "") + (e.gem !== undefined ? `<span class="chip gem" title="Gem Energy da Rin">💎 ${e.gem}</span>` : "") + (e.en !== undefined ? `<span class="chip en${e.en >= e.enMax ? " full" : ""}" style="--p:${Math.round((100 * e.en) / e.enMax)}%" title="Energia depois da ação${e.en >= e.enMax ? " · Ult pronta" : ""}">🔋 ${e.en}/${e.enMax}${e.en >= e.enMax ? " ⚡" : ""}</span>` : "") + (e.ushort ? `<span class="chip bad">⚠ Ult sem Energia</span>` : "") + (e.buffs || []).map(bchip).join("");
     const ctl = e.k < 2 ? `${e.x ? "" : `<button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button>`}<button class="lb${lab ? " on" : ""}" type="button" data-k="${key}" title="Toque para alternar: Básico → Skill${/\d/.test(lab) || (window.HSRKits && HSRKits.cycle(e.k === 0 ? 0 : e.i + 1)) ? " → Skill repetida" : ""}">${shown}</button>${sim.hasUlt ? `<button class="lb ub${HSRKits.ultCount(key) ? " on" : ""}" type="button" data-k="${key}" title="Ults fora do turno: marcar quem usa Ult nesta ação e quando">⚡${HSRKits.ultCount(key) || ""}</button>` : ""}` : "";
     h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td><div class="act"><span class="an">${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.tie ? ` <span class="pt" title="Empate de AV com ${esc(e.tie.join(", "))}: quem age primeiro foi decidido pela regra de empate acima">⚖ empate</span>` : ""}</span>${chips}${ctl ? `<span class="ctl">${ctl}</span>` : ""}</div></td></tr>`;
   });
