@@ -1,4 +1,4 @@
-// vel/kits.data.js — CATÁLOGO de personagens para a contagem de SP (piloto: Sparkle, Archer, Rin Tohsaka).
+// vel/kits.data.js — CATÁLOGO de personagens para a contagem de SP (piloto: Sparkle, Archer, Rin Tohsaka, Tribbie).
 // É só DADO: nada aqui executa. Pensado para ser gerado/atualizado em massa e conferido por
 // HSRKitsCore.validate() — rode `npm test` depois de editar: o teste valida o catálogo inteiro.
 // Valores conferidos nos dados do jogo (repositório Mar-7th/StarRailRes) e nas informações do Archer passadas pelo usuário.
@@ -20,24 +20,28 @@
 //      Mecânica inédita: registre uma nova em mechanics.js (não precisa mexer no motor).
 (function (root) {
 const KITS = {
-  sparkle: { name: "Sparkle", aliases: ["sparkle"], cap: 2, techStart: 3, bank: 10,   // kit atualizado (Novaflare): ids 11306xx
+  sparkle: { name: "Sparkle", aliases: ["sparkle"], cap: 2, techStart: 3, bank: 10, energy: { max: 110, B: 30, S: 30, U: 5, tech: 20 },   // kit atualizado (Novaflare): ids 11306xx
     B: { sp: 1 }, S: { sp: -1, atk: false }, U: { sp: 6, atk: false },             // Ult +6; o excesso fica guardado (até `bank`)
     e: { 1: { spdBuff: { label: "E1", base: 101, pct: 15, turns: 0 } },   // E1: +15% da SPD base (101) = +15,15, sempre ativo (valor do tuning)
          4: { cap: 1, U: { sp: 1 } } },                                    // E4 (nos dados): Ult +1 SP e limite +1
     desc: "(kit Novaflare) E1: SPD +15,15 (15% da base 101), sempre ativo (valor usado no tuning). Limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill e Ult não atacam, então não ativam o ataque extra do Archer." },
-  archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1,
+  archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5 },
     B: { sp: 1 }, S: { sp: -2, multi: 5 }, U: { sp: 0, ch: 2 },
     fu: { c0: 1, max: 4, sp: 1 },
     e: { 1: { S: { e1: { at: 3, sp: 2 } } },      // E1: +2 SP depois do 3º uso da Skill no turno
          6: { turnStart: 1 } },                    // E6: +1 SP no início do turno
     desc: "limite de SP +2 (E6: +1 SP no início do turno). Skill custa 2 SP e pode ser usada até 5 vezes no mesmo turno: o botão de rótulo passa por S, S2, S3, S4, S5. No E1, o 3º uso recupera 2 SP. Ataque extra: cada ataque de um aliado gasta 1 Carga e dá +1 SP; começa com 1 Carga, a Ult dá +2 (máx. 4) e a Técnica dá +1." },
-  rin: { name: "Rin", aliases: ["rin", "tohsaka"], cap: 2,
+  rin: { name: "Rin", aliases: ["rin", "tohsaka"], cap: 2, energy: { max: 160, B: 20, S: 30, U: 5 },
     B: { sp: 1 }, S: { sp: -1, enh: { min: 7, gem: 15, to: 2, per: 2 } }, U: { sp: 1 },
     gem: { start: 20, techStart: 10, ult: 12 },                // Gem Energy: começa com 20 (+10 com a Técnica), Ult +12
     joint: { by: "archer", sp: 4, atMost: 3, uses: 5 },
     spdBuff: { label: "Ladylike Poise", base: 102, pct: 20, turns: 3 },   // +20% da SPD base (102) = +20,4: início da luta e depois da Skill aprimorada
     desc: "limite de SP +2. Ult +1 SP. Gem Energy 💎: começa com 20 (+10 com a Técnica); ganha +1 por SP gasto ou recuperado por qualquer aliado e +12 na Ult. Skill aprimorada com 💎 ≥ 15 ou SP ≥ 7: gasta SP até sobrar 2 (+2 💎 por SP) e depois gasta 3 💎 por repetição, sobrando 💎 mod 3. Ataque conjunto com o Archer: +4 SP quando, depois de uma Skill dele, o SP está em 3 ou menos (ou no 5º uso); uma vez por turno da Rin.",
     todo: "E1 e E6 da Rin (Shadow Gem; Ult com +24 de Gem e turno extra) e inimigos derrotados antes do ataque extra." },
+  tribbie: { name: "Tribbie", aliases: ["tribbie"], energy: { max: 120, B: 20, S: 30, U: 5, start: 30 },   // dados: wiki (tools/wiki/tribbie.txt) = dataset
+    B: { sp: 1 }, S: { sp: -1, atk: false }, U: { sp: 0 },
+    desc: "Sem limite de SP extra nem SP na Ult. Básico +1 SP; Skill −1 SP e não ataca (Numinosity: +24% de RES PEN para aliados, 3 turnos), então não ativa o ataque extra do Archer. A Ult ativa a Zona (2 turnos) e é um ataque.",
+    todo: "Não modelados: Zona (DMG extra após ataques de aliados), Numinosity, ataque extra do Talento (após a Ult de outro aliado, 1× por personagem), energia (30 ao iniciar, +1,5 por alvo atingido por aliados) e eidolons (nenhum mexe em SP)." },
 };
 if (typeof module !== "undefined") module.exports = KITS; else root.HSRKitData = KITS;
 })(typeof window !== "undefined" ? window : globalThis);
