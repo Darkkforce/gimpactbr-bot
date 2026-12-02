@@ -41,7 +41,7 @@ function resolve(id, eid, tech, spdMode, kits) {
 // ── validação do catálogo ──────────────────────────────────────────────────────────────────────
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
-const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "B", "S", "U", "e", "spdBuff", "desc", "todo"]);
+const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "B", "S", "U", "e", "spdBuff", "energy", "desc", "todo"]);
 const ACTION = { B: new Set(["sp", "atk"]), S: new Set(["sp", "atk", "multi", "e1", "enh"]), U: new Set(["sp", "atk", "ch"]) };
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
@@ -65,6 +65,14 @@ function validate(kits) {
     }
     checkNums(id, "kit", d, ["cap", "techStart", "turnStart", "techCharges"]);
     Object.keys(d).forEach((f) => { if (!GENERIC.has(f) && !mkeys.has(f)) warn(id, `campo desconhecido: "${f}" (typo? mecânicas existentes: ${[...mkeys].join(", ")})`); });
+    if (d.energy !== undefined) {   // Energia: { max (custo da Ult), B, S, U (energia ganha por ação), tech? (Técnica), start? (ao iniciar a batalha) } — ainda não usada pelo motor
+      if (!isObj(d.energy)) bad(id, "energy precisa ser objeto { max, B, S, U }");
+      else {
+        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
+        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start"]);
+        if (!(num(d.energy.max) && d.energy.max > 0)) bad(id, "energy.max precisa ser número > 0");
+      }
+    }
     if (d.spdBuff) { if (!isObj(d.spdBuff) || !num(d.spdBuff.base) || !num(d.spdBuff.pct)) bad(id, "spdBuff precisa de base e pct numéricos"); else if (d.spdBuff.turns !== undefined && !num(d.spdBuff.turns)) bad(id, "spdBuff.turns precisa ser número"); }
     if (d.fu) { if (!isObj(d.fu) || !["c0", "max", "sp"].every((f) => num(d.fu[f]))) bad(id, "fu precisa de { c0, max, sp } numéricos"); }
     if (d.bank !== undefined && !(num(d.bank) && d.bank > 0)) bad(id, "bank precisa ser número > 0");
