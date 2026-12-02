@@ -161,6 +161,39 @@ g6 = rin6(6, { "2:1": "U", "2:1x1": "U" });                                // no
 assert.deepStrictEqual([rows(g6, true)[0].sp, rows(g6, true)[0].gem], [4, 57]);
 g6 = rin6(6, { "2:1": "U", "2:1x1": "B" });                                // extra com Básico: +1 SP e +1 Gem
 assert.deepStrictEqual([rows(g6, true)[0].sp, rows(g6, true)[0].gem], [5, 58]);
+// ---------- Energia e Ults fora do turno ----------
+const KE = (e6) => [{ slot: 0, kit: kit("sparkle") }, { slot: 1, kit: kit("archer") }, { slot: 2, kit: kit("rin", e6 || 0) }];
+const ens = (s, w) => s.ev.filter((x) => !x.mark && !x.x && x.who === w).map((x) => x.en);
+const marks = (s, re) => s.ev.filter((x) => x.mark && re.test(x.text)).length;
+const ult2 = { "1:1": [{ slot: 2, at: 0 }] };                                       // Rin usa a Ult no 1º turno do Archer, antes dele gastar SP
+let q = simulate(kin({}, KE(), { ultList: ult2 }));                                  // sem Energia ligada: a Ult sai sem checar nada (Gem: 20 + 1 SP + 12)
+assert.strictEqual(gems(q)[0], 33); assert.strictEqual(marks(q, /Energia/), 0); assert.strictEqual(ens(q, "Rin")[0], undefined);
+q = simulate(kin({}, KE(), { ultList: ult2, energy: { cfg: { 2: { start: 160 } } } }));   // com Energia cheia: gasta 160, ganha 5
+assert.strictEqual(gems(q)[0], 33); assert.strictEqual(marks(q, /Rin: Ult \(antes dos gastos do turno\) · Energia 160 → 5/), 1); assert.strictEqual(marks(q, /sem Energia/), 0);
+assert.strictEqual(ens(q, "Rin")[0], 5 + 0);                                          // Rin ainda não agiu: a linha dela mostra o que sobrou
+q = simulate(kin({}, KE(), { ultList: ult2, energy: { cfg: { 2: { start: 100 } } } }));   // Energia faltando: avisa, mas a Ult sai (para comparar cenários)
+assert.strictEqual(marks(q, /Ult sem Energia suficiente \(100\/160\)/), 1);
+// ganho por ação: Archer Skill (30) · Básico da Rin (20) · limite no máximo · ERR multiplica
+q = simulate(kin({ "1:1": "S", "2:1": "B" }, KE(), { energy: { cfg: { 2: { start: 150 } } } }));
+assert.deepStrictEqual([ens(q, "Archer")[0], ens(q, "Rin")[0]], [30, 160]);           // 150 + 20 passa do máximo: fica em 160
+q = simulate(kin({ "1:1": "S" }, KE(), { energy: { cfg: { 1: { err: 50 } } } })); assert.strictEqual(ens(q, "Archer")[0], 45);
+q = simulate(kin({ "1:1": "S2" }, KE(), { energy: { cfg: {} } }));                    // Skill usada 2× no turno: 30 cada
+assert.strictEqual(ens(q, "Archer")[0], 60);
+// Ult com energia sobrando e Energia inicial da Técnica: Sparkle ganha 20 com a Técnica
+assert.strictEqual(simulate(kin({ "0:1": "B" }, [{ slot: 0, kit: kit("sparkle", 0, true) }], { energy: { cfg: {} } })).ev.find((x) => x.who === "Sparkle").en, 50 + 0);   // 20 (Técnica) + 30 (Básico da Sparkle)
+// várias Ults: duas conjuradoras na mesma ação, e a mesma conjuradora duas vezes (a 2ª não tem energia)
+q = simulate(kin({}, KE(), { ultList: { "1:1": [{ slot: 2, at: 0 }, { slot: 1, at: 9 }] }, energy: { cfg: { 1: { start: 220 }, 2: { start: 160 } } } }));
+assert.strictEqual(marks(q, /Energia 160 → 5/), 1); assert.strictEqual(marks(q, /Energia 220 → 5/), 1); assert.strictEqual(marks(q, /sem Energia/), 0);
+q = simulate(kin({}, KE(), { ultList: { "1:1": [{ slot: 2, at: 0 }, { slot: 2, at: 9 }] }, energy: { cfg: { 2: { start: 160 } } } }));
+assert.strictEqual(marks(q, /Energia 160 → 5/), 1); assert.strictEqual(marks(q, /Ult sem Energia suficiente \(5\/160\)/), 1);
+// Archer: o ataque extra dá 5 de Energia (Básico 20 + extra da Rin 5); o 2º turno dele sem rótulo não ganha nada
+q = simulate(kin({ "1:1": "B", "2:1": "B" }, KE(), { energy: { cfg: {} } })); assert.deepStrictEqual(ens(q, "Archer").slice(0, 2), [20, 25]);
+// Ult fora do turno em turno extra (E6 da Rin): outra conjuradora pode; a própria Rin não
+q = simulate(kin({ "2:1": "U" }, KE(6), { ultList: { "2:1x1": [{ slot: 2, at: 9 }] } }));
+assert.strictEqual(marks(q, /não pode usar Ult no turno extra/), 1);
+// o que não muda: sem inp.energy/ultList o resultado é idêntico (o golden confere); ultCasters e hasUlt
+assert.strictEqual(simulate(kin({}, KE(), { energy: { cfg: {} } })).energyOn, true); assert.deepStrictEqual(simulate(kin({}, KE(), { energy: { cfg: {} } })).ultCasters.map((c) => c.name), ["Sparkle", "Archer", "Rin"]);
+assert.strictEqual(simulate(kin({}, KE())).energyOn, false);
 // ---------- SPD em batalha no início ----------
 const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
 assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados

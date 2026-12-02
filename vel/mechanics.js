@@ -38,7 +38,7 @@ register({
   ult: (i, X) => { if (i.kit.U.ch) i.ch = Math.min(i.kit.fu.max, i.ch + i.kit.U.ch); },
   afterAction: (i, X) => {
     if (!(X.L && (!X.d || X.d.atk !== false))) return;   // só ataques (Skill/Ult sem dano não ativam)
-    if (i.slot !== X.a.slot && i.ch > 0) { i.ch--; X.gain(i.kit.fu.sp); X.note(X.e, `↳ ${i.kit.name}: ataque extra +${i.kit.fu.sp} SP (Cargas: ${i.ch})`); }
+    if (i.slot !== X.a.slot && i.ch > 0) { i.ch--; X.gain(i.kit.fu.sp); if (i.kit.energy && i.kit.energy.fu) X.addEnergy(i.slot, i.kit.energy.fu); X.note(X.e, `↳ ${i.kit.name}: ataque extra +${i.kit.fu.sp} SP (Cargas: ${i.ch})`); }
   },
 });
 

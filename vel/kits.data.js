@@ -25,7 +25,7 @@ const KITS = {
     e: { 1: { spdBuff: { label: "E1", base: 101, pct: 15, turns: 0 } },   // E1: +15% da SPD base (101) = +15,15, sempre ativo (valor do tuning)
          4: { cap: 1, U: { sp: 1 } } },                                    // E4 (nos dados): Ult +1 SP e limite +1
     desc: "(kit Novaflare) E1: SPD +15,15 (15% da base 101), sempre ativo (valor usado no tuning). Limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill e Ult não atacam, então não ativam o ataque extra do Archer." },
-  archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5 },
+  archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5, fu: 5 },
     B: { sp: 1 }, S: { sp: -2, multi: 5 }, U: { sp: 0, ch: 2 },
     fu: { c0: 1, max: 4, sp: 1 },
     e: { 1: { S: { e1: { at: 3, sp: 2 } } },      // E1: +2 SP depois do 3º uso da Skill no turno
@@ -39,10 +39,10 @@ const KITS = {
     spdBuff: { label: "Ladylike Poise", base: 102, pct: 20, turns: 3 },   // +20% da SPD base (102) = +20,4: início da luta e depois da Skill aprimorada
     desc: "limite de SP +2. Ult +1 SP. Gem Energy 💎: começa com 20 (+10 com a Técnica); ganha +1 por SP gasto ou recuperado por qualquer aliado e +12 na Ult. Skill aprimorada com 💎 ≥ 15 ou SP ≥ 7: gasta SP até sobrar 2 (+2 💎 por SP) e depois gasta 3 💎 por repetição, sobrando 💎 mod 3. Ataque conjunto com o Archer: +4 SP quando, depois de uma Skill dele, o SP está em 3 ou menos (ou no 5º uso); uma vez por turno da Rin.",
     todo: "E1 da Rin (Shadow Gem) e inimigos derrotados antes do ataque extra. E6: o turno extra só mexe no SP se você der um rótulo a ele (botão da linha “extra”); o buff de SPD do traço renova no turno extra com Skill aprimorada, mas a duração só conta nas ações normais." },
-  tribbie: { name: "Tribbie", aliases: ["tribbie"], energy: { max: 120, B: 20, S: 30, U: 5, start: 30 },   // dados: wiki (tools/wiki/tribbie.txt) = dataset
+  tribbie: { name: "Tribbie", aliases: ["tribbie"], energy: { max: 120, B: 20, S: 30, U: 5, start: 30, ally: 1.5 },   // dados: wiki (tools/wiki/tribbie.txt) = dataset
     B: { sp: 1 }, S: { sp: -1, atk: false }, U: { sp: 0 },
     desc: "Sem limite de SP extra nem SP na Ult. Básico +1 SP; Skill −1 SP e não ataca (Numinosity: +24% de RES PEN para aliados, 3 turnos), então não ativa o ataque extra do Archer. A Ult ativa a Zona (2 turnos) e é um ataque.",
-    todo: "Não modelados: Zona (DMG extra após ataques de aliados), Numinosity, ataque extra do Talento (após a Ult de outro aliado, 1× por personagem), energia (30 ao iniciar, +1,5 por alvo atingido por aliados) e eidolons (nenhum mexe em SP)." },
+    todo: "Não modelados: Zona (DMG extra após ataques de aliados), Numinosity, ataque extra do Talento (após a Ult de outro aliado, 1× por personagem), o ataque extra do Talento (5 de energia) e eidolons (nenhum mexe em SP)." },
 };
 if (typeof module !== "undefined") module.exports = KITS; else root.HSRKitData = KITS;
 })(typeof window !== "undefined" ? window : globalThis);

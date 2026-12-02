@@ -2,6 +2,8 @@
 // simulate(inp[, opt]):  inp = { units, rules, base, names, labels, sp? }  ->  { ev, units, ign, usesSP, sp }
 //   units: [{ name, spd, k (0 foco, 1 aliado, 2 inimigo, 3 invocação), i, slot, S (avanço de início %), own?, pc? }]
 //   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   spdBuffs: [{ slot, f|p, turns, on: "start"|"after", n }]   ults: { "slot:n": 0..5 }
+//   energy?: { cfg: { <slot>: { start (Energia inicial extra), err (% de regeneração) } } } — liga o modelo de Energia (kit.energy = { max, B, S, U, ally?, fu?, start? })
+//   ultList?: { "slot:n": [{ slot (quem usa a Ult), at (0 = antes de gastar SP · 1..5 = depois do uso nº da Skill · 9 = no fim) }] } — Ults fora do turno, quantas quiser (com Energia: ⚠ se faltar)
 //   opt:   { spd: { slot, value }, base }  — sobrescreve a SPD de uma unidade / o limite de AV (usado pelo solve)
 (function (root) {
 const MECH = typeof module !== "undefined" ? require("./mechanics.js") : root.HSRMech;
@@ -18,7 +20,7 @@ function simulate(inp, opt) {
   const kl = Object.values(KS), spb = inp.sp || SP0;
   const sp = { max: spb.max + kl.reduce((t, k) => t + (k.cap || 0), 0) };
   let spv = Math.min(sp.max, spb.start + kl.reduce((t, k) => t + (k.start || 0), 0)), muted = false;
-  const usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp), spStart = spv;
+  const usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp) || Object.keys(inp.ultList || {}).some((k) => (inp.ultList[k] || []).length), spStart = spv;
   const insts = [], H = {};   // instâncias de mecânicas (uma por kit que usa a mecânica) e a ordem de execução de cada gancho
   const hooks = (h) => H[h] || (H[h] = insts.map((i, ix) => ({ i, ix })).filter(({ i }) => i.m[h])
     .sort((x, y) => ((x.i.m.order && x.i.m.order[h]) ?? MECH.list.indexOf(x.i.m)) - ((y.i.m.order && y.i.m.order[h]) ?? MECH.list.indexOf(y.i.m)) || x.ix - y.ix).map(({ i }) => i));
@@ -28,9 +30,18 @@ function simulate(inp, opt) {
   Object.defineProperty(sp, "cur", { get: () => spv, set: (v) => { const from = spv; spv = v; if (!muted && from !== v) runAll("spChange", { from, to: v }); } });
   sp.silent = (v) => { muted = true; sp.cur = v; muted = false; };   // escreve o SP sem avisar as mecânicas (elas já contabilizaram)
   Object.keys(KS).forEach((q) => MECH.list.forEach((m) => { if (KS[q][m.key]) insts.push(Object.assign({ m, slot: +q, kit: KS[q] }, m.create ? m.create(KS[q], +q, { kits: KS }) : {})); }));
+  // Energia (só com inp.energy): cada kit com kit.energy tem { cur, max, err }. B/S dão energia ao agir, a Ult gasta `max` e devolve energia.U; passar do máximo se perde.
+  const EN = inp.energy, ENG = {}, r2 = (x) => Math.round(x * 100) / 100;
+  if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cur: Math.min(en.max, Math.max(0, (en.start || 0) + (Number(cf.start) || 0))), err: Number(cf.err) || 0 }; } });
+  const gainEn = (slot, base) => { const t = ENG[slot]; if (t && base > 0) t.cur = Math.min(t.max, t.cur + base * (1 + t.err / 100)); };
   const ults = inp.ults || {}, uw = insts.find((i) => i.m.ultWindow && i.m.ultWindow(i.kit));   // uw: kit cuja Ult o jogador marca para o turno de outro aliado (ults[ação] = nº de usos da Skill antes dela; 0 = antes de gastar)
   // Ult de um personagem (no turno dele ou marcada no turno de outro): o SP é tratado pela mecânica (ultSp) ou, sem ela, aplica kit.U.sp; depois os efeitos extras
   const castUlt = (slot, X) => {
+    const es = ENG[slot];
+    if (es) {   // Energia: gasta o máximo (⚠ se faltava) e ganha a energia da própria Ult
+      const before = es.cur; if (before + 1e-9 < es.max) { X.e.ushort = true; X.note(X.e, `⚠ ${KS[slot].name}: Ult sem Energia suficiente (${r2(before)}/${es.max})`); }
+      es.cur = Math.max(0, before - es.max); gainEn(slot, es.kit.energy.U); X.note(X.e, `↳ ${KS[slot].name}: Ult${X.when ? " " + X.when : ""} · Energia ${r2(before)} → ${r2(es.cur)}`);
+    }
     if (!runOwn("ultSp", slot, X)) gain(KS[slot].U.sp || 0); runOwn("ult", slot, X);
     const ex = KS[slot].U.extra, t = ex && U.find((u) => u.slot === slot && u.k < 2);   // U.extra: a Ult dá turnos extras ao dono (E6 da Rin)
     if (t) { xtra.set(t, (xtra.get(t) || 0) + ex); X.note(X.e, `↳ ${KS[slot].name}: Ult dá ${ex} turno extra`); }
@@ -40,31 +51,40 @@ function simulate(inp, opt) {
   const spStep = (a, e, xj) => {   // xj: nº do turno extra (1, 2…) — o rótulo dele é "slot:n" + "x" + xj
     enhNow = false; if (a.k >= 2) return;
     const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n + (xj ? "x" + xj : ""), raw = labels[key] || "", L = xj && raw[0] === "U" ? "" : raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;   // turno extra: sem Ult (E6 da Rin)
-    const X = { a, e, L, n, kit, d, sp, gain, note, enh: false, when: null, j: 0 };   // contexto que as mecânicas recebem
-    const ua = uw && ults[key] !== undefined && ults[key] !== "" ? Number(ults[key]) : null; let ultDone = ua === null;
-    const ultNow = (when) => { if (ultDone) return; ultDone = true; castUlt(uw.slot, { ...X, when }); };   // Ult marcada para o turno desta unidade
+    const X = { a, e, L, n, kit, d, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn };   // contexto que as mecânicas recebem
+    // Ults marcadas para esta ação: a do kit com janela (Sparkle, número em `ults`) e as da lista `ultList` (qualquer personagem, quantas quiser)
+    const ents = [];
+    if (uw && ults[key] !== undefined && ults[key] !== "") ents.push({ slot: uw.slot, at: Number(ults[key]) });
+    ((inp.ultList || {})[key] || []).forEach((q) => { if (KS[q.slot]) ents.push({ slot: Number(q.slot), at: q.at == null ? 9 : Number(q.at) }); });
+    const ultNow = (when, pred) => ents.forEach((q) => {   // dispara as Ults pendentes que combinam com o momento
+      if (q.done || !pred(q)) return; q.done = true;
+      if (xj && q.slot === a.slot && KS[q.slot].U.extra) { note(e, `⚠ ${KS[q.slot].name}: não pode usar Ult no turno extra`); return; }
+      castUlt(q.slot, { ...X, when });
+    });
     if (kit && kit.turnStart && !xj) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
-    if (ua === 0) ultNow("(antes dos gastos do turno)");
+    ultNow("(antes dos gastos do turno)", (q) => q.at === 0);
     if (!kit) { if (L === "B") gain(1); else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; } }
-    else if (L === "B") gain(d.sp != null ? d.sp : 1);
+    else if (L === "B") { gain(d.sp != null ? d.sp : 1); gainEn(a.slot, kit.energy && kit.energy.B); }
     else if (L === "U") castUlt(a.slot, X);
     else if (L === "S") {
       let done = runOwn("skill", a.slot, X);   // mecânica própria pode tratar a Skill sozinha (Rin: aprimorada por Gem)
       if (!done && d.enh && sp.cur >= d.enh.min) { X.enh = true; const take = Math.max(0, sp.cur - d.enh.to); if (take) sp.cur = d.enh.to; done = true; }   // Skill aprimorada por SP
       if (X.enh) enhNow = true;
+      if (done) gainEn(a.slot, kit.energy && kit.energy.S);
       if (!done) {
         const cost = -(d.sp != null ? d.sp : -1), uses = d.multi ? Math.min(n, d.multi) : 1;
         for (let j = 1; j <= uses; j++) {
           if (sp.cur < cost) { e.short = true; break; }
-          sp.cur -= cost;
+          sp.cur -= cost; gainEn(a.slot, kit.energy && kit.energy.S);
           if (d.e1 && j === d.e1.at) gain(d.e1.sp);
           X.j = j; runAll("skillUse", X);   // ex.: ataque conjunto
-          if (ua === j) ultNow(`(depois da ${j}ª flecha)`);
+          ultNow(`(depois da ${j}ª flecha)`, (q) => q.at === j);
         }
       }
     }
-    ultNow("(no fim das ações do turno)");   // Ult marcada para depois de mais usos do que o turno teve
+    ultNow("(no fim das ações do turno)", () => true);   // Ult marcada para depois de mais usos do que o turno teve
     runAll("afterAction", X);                // ataque extra, SP guardado voltando, renovação do ataque conjunto…
+    if (L && (!d || d.atk !== false)) Object.keys(ENG).forEach((q) => { if (+q !== a.slot && ENG[q].kit.energy.ally) gainEn(+q, ENG[q].kit.energy.ally); });   // energia por ataque de aliado (Tribbie; conta 1 alvo atingido)
     if (usesSP) e.sp = sp.cur;
   };
   U.forEach((u) => { u.base = u.spd; u.mods = []; });
@@ -90,11 +110,12 @@ function simulate(inp, opt) {
     q.forEach(([u, k]) => {
       for (let j = 1; j <= Math.min(k, 8); j++) {
         const ex = { av: T, who: u.name, n: u.n, k: u.k, i: u.i, slot: u.slot, x: j }; ev.push(ex);
-        if (usesSP && u.k < 2 && labels[(u.k === 0 ? 0 : u.i + 1) + ":" + u.n + "x" + j]) pendX.push({ u, ex, j, T });   // só turno extra com rótulo mexe no SP (sem rótulo, tudo como antes)
+        const kx = (u.k === 0 ? 0 : u.i + 1) + ":" + u.n + "x" + j;
+        if (usesSP && u.k < 2 && (labels[kx] || ((inp.ultList || {})[kx] || []).length)) pendX.push({ u, ex, j, T });   // só turno extra com rótulo mexe no SP (sem rótulo, tudo como antes)
       }
     });
   };
-  const runX = () => { while (pendX.length) { const { u, ex, j, T } = pendX.shift(); spStep(u, ex, j); afterBuffs(u, T); ex.sp = sp.cur; runOwn("expose", u.slot, { e: ex }); flush(T); } };   // flush: a Ult não sai em turno extra, mas outro efeito pode dar mais turnos
+  const runX = () => { while (pendX.length) { const { u, ex, j, T } = pendX.shift(); spStep(u, ex, j); afterBuffs(u, T); ex.sp = sp.cur; if (ENG[u.slot]) { ex.en = r2(ENG[u.slot].cur); ex.enMax = ENG[u.slot].max; } runOwn("expose", u.slot, { e: ex }); flush(T); } };   // flush: a Ult não sai em turno extra, mas outro efeito pode dar mais turnos
   // Buffs de SPD — do kit (kit.spdBuff) e manuais (inp.spdBuffs). SPD em batalha = base × (1 + p%) + f (SPD fixo).
   // Duração em ações do próprio alvo: um buff dado na ação do alvo vale para as PRÓXIMAS `turns` ações; renova (não acumula) com a mesma origem.
   const fmt2 = (x) => Math.round(x * 100) / 100, spdInfo = [], BF = [];
@@ -128,12 +149,12 @@ function simulate(inp, opt) {
     rules.forEach((ru) => { if (mine(ru) && ru.w !== "d") fire(ru, T, src); });
     avEv.forEach((x) => { if (!x.done && x.av <= T + 1e-9) { x.done = true; fire(x.ru, T, `no AV ${x.av}`); } });
     flush(T);
-    if (usesSP && a.k < 2) { e0.sp = sp.cur; runOwn("expose", a.slot, { e: e0 }); }   // SP exibido na ação: depois do rótulo e das regras dessa ação
+    if (usesSP && a.k < 2) { e0.sp = sp.cur; if (ENG[a.slot]) { e0.en = r2(ENG[a.slot].cur); e0.enMax = ENG[a.slot].max; } runOwn("expose", a.slot, { e: e0 }); }   // SP exibido na ação: depois do rótulo e das regras dessa ação
     runX();
   }
   // truncated: a simulação parou nos limites de segurança (250 ações / 3000 passos) com ações ainda dentro do AV pedido — o resultado está incompleto
   const truncated = (nAct >= MAXACT || guard >= MAXLOOP) && U.some((u) => u.next <= base + 1e-9);
-  return { ev, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw, spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
+  return { ev, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw || Object.keys(ENG).length > 0, ultCasters: Object.keys(ENG).length ? Object.keys(ENG).map((q) => ({ slot: +q, name: KS[q].name, max: ENG[q].max })) : uw ? [{ slot: uw.slot, name: uw.kit.name }] : [], energyOn: Object.keys(ENG).length > 0, spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
 }
 
 // A condição como função da SPD: ok(v) simula com a unidade `slot` valendo v e diz se a condição vale.

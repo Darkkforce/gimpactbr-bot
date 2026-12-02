@@ -26,6 +26,7 @@ function resolve(id, eid, tech, spdMode, kits) {
   const d = (kits || KITS)[id]; if (!d) throw new Error("kit desconhecido: " + id);
   const k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0, B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
   if (d.turnStart) k.turnStart = d.turnStart;
+  if (d.energy) k.energy = { ...d.energy, start: (d.energy.start || 0) + (tech ? d.energy.tech || 0 : 0) };   // Energia inicial já com a Técnica
   MECH.list.forEach((m) => { if (d[m.key]) k[m.key] = m.resolve ? m.resolve(d, { eid, tech }) : isObj(d[m.key]) ? { ...d[m.key] } : d[m.key]; });
   if (d.spdBuff && spdMode !== "off") k.spdBuff = { ...d.spdBuff, mode: spdMode || "always" };
   Object.keys(d.e || {}).filter((n) => Number(n) <= eid).forEach((n) => {
@@ -68,8 +69,8 @@ function validate(kits) {
     if (d.energy !== undefined) {   // Energia: { max (custo da Ult), B, S, U (energia ganha por ação), tech? (Técnica), start? (ao iniciar a batalha) } — ainda não usada pelo motor
       if (!isObj(d.energy)) bad(id, "energy precisa ser objeto { max, B, S, U }");
       else {
-        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
-        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start"]);
+        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
+        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu"]);
         if (!(num(d.energy.max) && d.energy.max > 0)) bad(id, "energy.max precisa ser número > 0");
       }
     }
