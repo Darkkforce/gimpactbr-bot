@@ -35,9 +35,10 @@ const KITS = {
     B: { sp: 1 }, S: { sp: -1, enh: { min: 7, gem: 15, to: 2, per: 2 } }, U: { sp: 1 },
     gem: { start: 20, techStart: 10, ult: 12 },                // Gem Energy: começa com 20 (+10 com a Técnica), Ult +12
     joint: { by: "archer", sp: 4, atMost: 3, uses: 5 },
+    e: { 6: { gem: { ult: 36 }, U: { extra: 1 } } },                  // E6: a Ult dá +24 💎 (somados aos 12 do traço = 36) e 1 turno extra (sem Ult nele)
     spdBuff: { label: "Ladylike Poise", base: 102, pct: 20, turns: 3 },   // +20% da SPD base (102) = +20,4: início da luta e depois da Skill aprimorada
     desc: "limite de SP +2. Ult +1 SP. Gem Energy 💎: começa com 20 (+10 com a Técnica); ganha +1 por SP gasto ou recuperado por qualquer aliado e +12 na Ult. Skill aprimorada com 💎 ≥ 15 ou SP ≥ 7: gasta SP até sobrar 2 (+2 💎 por SP) e depois gasta 3 💎 por repetição, sobrando 💎 mod 3. Ataque conjunto com o Archer: +4 SP quando, depois de uma Skill dele, o SP está em 3 ou menos (ou no 5º uso); uma vez por turno da Rin.",
-    todo: "E1 e E6 da Rin (Shadow Gem; Ult com +24 de Gem e turno extra) e inimigos derrotados antes do ataque extra." },
+    todo: "E1 da Rin (Shadow Gem) e inimigos derrotados antes do ataque extra. E6: o turno extra só mexe no SP se você der um rótulo a ele (botão da linha “extra”); o buff de SPD do traço renova no turno extra com Skill aprimorada, mas a duração só conta nas ações normais." },
   tribbie: { name: "Tribbie", aliases: ["tribbie"], energy: { max: 120, B: 20, S: 30, U: 5, start: 30 },   // dados: wiki (tools/wiki/tribbie.txt) = dataset
     B: { sp: 1 }, S: { sp: -1, atk: false }, U: { sp: 0 },
     desc: "Sem limite de SP extra nem SP na Ult. Básico +1 SP; Skill −1 SP e não ataca (Numinosity: +24% de RES PEN para aliados, 3 turnos), então não ativa o ataque extra do Archer. A Ult ativa a Zona (2 turnos) e é um ataque.",

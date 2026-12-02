@@ -30,16 +30,20 @@ function simulate(inp, opt) {
   Object.keys(KS).forEach((q) => MECH.list.forEach((m) => { if (KS[q][m.key]) insts.push(Object.assign({ m, slot: +q, kit: KS[q] }, m.create ? m.create(KS[q], +q, { kits: KS }) : {})); }));
   const ults = inp.ults || {}, uw = insts.find((i) => i.m.ultWindow && i.m.ultWindow(i.kit));   // uw: kit cuja Ult o jogador marca para o turno de outro aliado (ults[ação] = nº de usos da Skill antes dela; 0 = antes de gastar)
   // Ult de um personagem (no turno dele ou marcada no turno de outro): o SP é tratado pela mecânica (ultSp) ou, sem ela, aplica kit.U.sp; depois os efeitos extras
-  const castUlt = (slot, X) => { if (!runOwn("ultSp", slot, X)) gain(KS[slot].U.sp || 0); runOwn("ult", slot, X); };
+  const castUlt = (slot, X) => {
+    if (!runOwn("ultSp", slot, X)) gain(KS[slot].U.sp || 0); runOwn("ult", slot, X);
+    const ex = KS[slot].U.extra, t = ex && U.find((u) => u.slot === slot && u.k < 2);   // U.extra: a Ult dá turnos extras ao dono (E6 da Rin)
+    if (t) { xtra.set(t, (xtra.get(t) || 0) + ex); X.note(X.e, `↳ ${KS[slot].name}: Ult dá ${ex} turno extra`); }
+  };
   const note = (e, text) => ev.push({ mark: true, av: e.av, ri: -1, text });
   let enhNow = false;   // a ação atual usou a Skill aprimorada (gatilho de buffs de SPD)
-  const spStep = (a, e) => {
+  const spStep = (a, e, xj) => {   // xj: nº do turno extra (1, 2…) — o rótulo dele é "slot:n" + "x" + xj
     enhNow = false; if (a.k >= 2) return;
-    const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n, raw = labels[key] || "", L = raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;
+    const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n + (xj ? "x" + xj : ""), raw = labels[key] || "", L = xj && raw[0] === "U" ? "" : raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;   // turno extra: sem Ult (E6 da Rin)
     const X = { a, e, L, n, kit, d, sp, gain, note, enh: false, when: null, j: 0 };   // contexto que as mecânicas recebem
     const ua = uw && ults[key] !== undefined && ults[key] !== "" ? Number(ults[key]) : null; let ultDone = ua === null;
     const ultNow = (when) => { if (ultDone) return; ultDone = true; castUlt(uw.slot, { ...X, when }); };   // Ult marcada para o turno desta unidade
-    if (kit && kit.turnStart) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
+    if (kit && kit.turnStart && !xj) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
     if (ua === 0) ultNow("(antes dos gastos do turno)");
     if (!kit) { if (L === "B") gain(1); else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; } }
     else if (L === "B") gain(d.sp != null ? d.sp : 1);
@@ -80,7 +84,17 @@ function simulate(inp, opt) {
     const what = [ru.pct ? (ru.pct > 0 ? `+${ru.pct}%` : `atraso ${-ru.pct}%`) : "", ...(ru.spd || []).map((m) => `SPD ${m.p > 0 ? "+" : ""}${m.p}%${m.n ? " x" + m.n : ""}`), ru.extra ? `+${ru.extra} extra` : "", ru.sp ? `${ru.sp > 0 ? "+" : ""}${ru.sp} SP` : ""].filter(Boolean).join(" ");
     ev.push({ mark: true, av: T, ri: ru.ri, text: `↳ ${ru.o >= 0 ? nm[ru.o] : src}: ${what} > ${ru.t === -3 ? "time todo" : ts[0].name}${ru.t !== -3 && ru.pct ? ` (age em ${ts[0].next.toFixed(1)} AV)` : ""}` });
   };
-  const flush = (T) => { xtra.forEach((k, u) => { for (let j = 1; j <= Math.min(k, 8); j++) ev.push({ av: T, who: u.name, n: u.n, k: u.k, i: u.i, slot: u.slot, x: j }); }); xtra.clear(); };
+  const pendX = [];   // turnos extras com rótulo: o SP deles é contado depois que a ação que os causou registra o próprio SP
+  const flush = (T) => {
+    const q = [...xtra]; xtra.clear();
+    q.forEach(([u, k]) => {
+      for (let j = 1; j <= Math.min(k, 8); j++) {
+        const ex = { av: T, who: u.name, n: u.n, k: u.k, i: u.i, slot: u.slot, x: j }; ev.push(ex);
+        if (usesSP && u.k < 2 && labels[(u.k === 0 ? 0 : u.i + 1) + ":" + u.n + "x" + j]) pendX.push({ u, ex, j, T });   // só turno extra com rótulo mexe no SP (sem rótulo, tudo como antes)
+      }
+    });
+  };
+  const runX = () => { while (pendX.length) { const { u, ex, j, T } = pendX.shift(); spStep(u, ex, j); afterBuffs(u, T); ex.sp = sp.cur; runOwn("expose", u.slot, { e: ex }); flush(T); } };   // flush: a Ult não sai em turno extra, mas outro efeito pode dar mais turnos
   // Buffs de SPD — do kit (kit.spdBuff) e manuais (inp.spdBuffs). SPD em batalha = base × (1 + p%) + f (SPD fixo).
   // Duração em ações do próprio alvo: um buff dado na ação do alvo vale para as PRÓXIMAS `turns` ações; renova (não acumula) com a mesma origem.
   const fmt2 = (x) => Math.round(x * 100) / 100, spdInfo = [], BF = [];
@@ -103,7 +117,7 @@ function simulate(inp, opt) {
   while (nAct < MAXACT && guard++ < MAXLOOP) {
     let a = U[0]; for (const u of U) if (u.next < a.next - 1e-9 || (Math.abs(u.next - a.next) <= 1e-9 && prio(u) < prio(a))) a = u;
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
-    if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); continue; }
+    if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
     const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); spStep(a, e0); afterBuffs(a, T);
     a.next = T + 10000 / a.spd;
@@ -115,6 +129,7 @@ function simulate(inp, opt) {
     avEv.forEach((x) => { if (!x.done && x.av <= T + 1e-9) { x.done = true; fire(x.ru, T, `no AV ${x.av}`); } });
     flush(T);
     if (usesSP && a.k < 2) { e0.sp = sp.cur; runOwn("expose", a.slot, { e: e0 }); }   // SP exibido na ação: depois do rótulo e das regras dessa ação
+    runX();
   }
   // truncated: a simulação parou nos limites de segurança (250 ações / 3000 passos) com ações ainda dentro do AV pedido — o resultado está incompleto
   const truncated = (nAct >= MAXACT || guard >= MAXLOOP) && U.some((u) => u.next <= base + 1e-9);

@@ -144,6 +144,23 @@ assert.strictEqual(resolve("archer", 5).turnStart, undefined); assert.strictEqua
 const ar6 = (e) => simulate(kin({ "1:1": "S" }, [{ slot: 1, kit: resolve("archer", e) }]));
 assert.deepStrictEqual([sps(ar6(0), "Archer")[0], sps(ar6(6), "Archer")[0]], [1, 2]);   // 3−2 = 1 · com E6: 3+1−2 = 2
 assert(ar6(6).ev.some((x) => x.mark && /\+1 SP no início do turno/.test(x.text)));
+// ---------- E6 da Rin: Ult dá +24 Gem (36 com o traço) e 1 turno extra (sem Ult nele) ----------
+assert.deepStrictEqual([resolve("rin", 5).U.extra, resolve("rin", 5).gem.ult], [undefined, 12]); assert.deepStrictEqual([resolve("rin", 6).U.extra, resolve("rin", 6).gem.ult], [1, 36]);
+const rin6 = (e, L) => simulate(kin(L, [{ slot: 2, kit: resolve("rin", e) }]));
+const rows = (g, x) => g.ev.filter((e) => !e.mark && e.who === "Rin" && (x ? e.x : !e.x));
+let g6 = rin6(6, { "2:1": "U" });                                        // sem rótulo no turno extra: a linha existe, mas não mexe no SP
+assert.strictEqual(rows(g6, true).length, 1); assert.strictEqual(rows(g6, true)[0].sp, undefined);
+assert.deepStrictEqual([rows(g6)[0].sp, rows(g6)[0].gem], [4, 57]);       // Ult: +1 SP (3 → 4) e Gem 20 + 1 + 36
+assert(g6.ev.some((x) => x.mark && /Ult dá 1 turno extra/.test(x.text)));
+assert.strictEqual(rows(rin6(0, { "2:1": "U" }), true).length, 0);        // sem E6: nada de turno extra
+g6 = rin6(6, { "2:1": "U", "2:1x1": "S" });                                // extra com Skill: aprimorada (Gem 57) → SP 4 → 2, +4 Gem = 61, 20 repetições → 1
+assert.deepStrictEqual([rows(g6)[0].sp, rows(g6)[0].gem], [4, 57]);       // a linha da Ult mostra o estado ANTES do turno extra
+assert.deepStrictEqual([rows(g6, true)[0].sp, rows(g6, true)[0].gem], [2, 1]);
+assert.deepStrictEqual([rows(g6)[1].sp, rows(g6)[1].gem], [2, 1]);        // sem rótulo nas ações seguintes o SP segue de 2
+g6 = rin6(6, { "2:1": "U", "2:1x1": "U" });                                // no turno extra não há Ult
+assert.deepStrictEqual([rows(g6, true)[0].sp, rows(g6, true)[0].gem], [4, 57]);
+g6 = rin6(6, { "2:1": "U", "2:1x1": "B" });                                // extra com Básico: +1 SP e +1 Gem
+assert.deepStrictEqual([rows(g6, true)[0].sp, rows(g6, true)[0].gem], [5, 58]);
 // ---------- SPD em batalha no início ----------
 const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
 assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados

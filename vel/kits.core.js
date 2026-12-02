@@ -42,7 +42,7 @@ function resolve(id, eid, tech, spdMode, kits) {
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
 const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "B", "S", "U", "e", "spdBuff", "energy", "desc", "todo"]);
-const ACTION = { B: new Set(["sp", "atk"]), S: new Set(["sp", "atk", "multi", "e1", "enh"]), U: new Set(["sp", "atk", "ch"]) };
+const ACTION = { B: new Set(["sp", "atk"]), S: new Set(["sp", "atk", "multi", "e1", "enh"]), U: new Set(["sp", "atk", "ch", "extra"]) };
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
   const errors = [], warnings = [], K = kits || KITS, mkeys = new Set(MECH.keys()), seen = {};
@@ -57,7 +57,7 @@ function validate(kits) {
     for (const L of ["B", "S", "U"]) {
       const a = d[L]; if (!isObj(a)) { bad(id, `falta ${L} (objeto { sp })`); continue; }
       Object.keys(a).forEach((f) => { if (!ACTION[L].has(f)) warn(id, `campo desconhecido em ${L}: "${f}"`); });
-      checkNums(id, L, a, ["sp", "multi", "ch"]);
+      checkNums(id, L, a, ["sp", "multi", "ch", "extra"]);
       if (L === "S" && num(a.sp) && a.sp > 0) warn(id, "S.sp positivo (Skill costuma gastar SP: valor negativo)");
       if (L === "S" && a.multi !== undefined && !(Number.isInteger(a.multi) && a.multi >= 1)) bad(id, "S.multi precisa ser inteiro ≥ 1");
       if (a.e1) { if (!isObj(a.e1) || !num(a.e1.at) || !num(a.e1.sp)) bad(id, `${L}.e1 precisa ser { at, sp }`); }
