@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Materiais — Genshin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="../extras.js"></script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#8b7cf6);--act:var(--tg-theme-button-text-color,#fff)}
-@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6)}}
+:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#6a59e6);--ac-text:var(--tg-theme-button-color,#a79bff);--act:var(--tg-theme-button-text-color,#fff);--danger:var(--tg-theme-destructive-text-color,#ff7a7f);--danger-bg:#c42a30;--warn:#f2b53a;--font:"Sora",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6);--ac-text:var(--tg-theme-button-color,#5b4bd6);--danger:var(--tg-theme-destructive-text-color,#c1272d);--warn:#b97a00}}
 *{box-sizing:border-box}html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 20px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 var(--font);padding:calc(env(safe-area-inset-top,0px) + 20px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
 main{max-width:520px;margin:0 auto}
 h1{font-size:1.4rem;margin:0 0 4px}h2{font-size:1rem;margin:0 0 8px}.sub,.hint{color:var(--hint);font-size:.88rem}.sub{margin:0 0 16px}
 section{background:var(--sf);border-radius:16px;padding:14px;margin-bottom:12px}
@@ -25,7 +29,10 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .cap{grid-column:1/-1;font-size:.8rem;color:var(--hint);margin-top:4px}
 ul{list-style:none;margin:8px 0 0;padding:0}li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--hint) 25%,transparent)}
 li:last-child{border:0}.d{color:var(--hint);font-size:.8rem}.q{font-weight:700;white-space:nowrap}
-.err{color:#e5484d}.err button{margin-top:8px;padding:8px 14px;border:0;border-radius:10px;background:var(--ac);color:var(--act)}
+h3{font-size:.85rem;font-weight:600;color:var(--hint);margin:16px 0 0}h3:first-child{margin-top:0}
+.mat{display:flex;gap:10px;align-items:center;min-width:0}.mat img{width:30px;height:30px;object-fit:contain;flex:none}
+.copiar{margin-top:14px;padding:10px 16px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font-weight:600;cursor:pointer}
+.err{color:var(--danger)}.err button{margin-top:8px;padding:8px 14px;border:0;border-radius:10px;background:var(--ac);color:var(--act)}
 </style>
 </head>
 <body>
@@ -40,7 +47,7 @@ li:last-child{border:0}.d{color:var(--hint);font-size:.8rem}.q{font-weight:700;w
 </main>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) { tg.ready(); tg.expand(); GX.theme(); }
 const API = "https://gi.yatta.moe/api/v2/pt/", APIEN = "https://gi.yatta.moe/api/v2/en/";
 const TM = [1, 3, 5, 6, 8, 9, 10];      // nível máx. de talento por fase de ascensão (igual ao bot)
 const DIAS = { monday: "Seg", tuesday: "Ter", wednesday: "Qua", thursday: "Qui", friday: "Sex", saturday: "Sáb", sunday: "Dom" };
@@ -91,45 +98,79 @@ const opts = (list, sel) => list.map(([v, t]) => `<option value="${v}"${v === se
 const range = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push([i, "Nv. " + i]); return r; };
 const lvls = (st, from) => st.map((s, i) => [i, s.d]).slice(from);
 
+// Atualiza um painel sem recriar os <select> (que perderiam o foco): se a estrutura é a mesma,
+// só troca as opções que mudaram e o valor selecionado; senão, recria o painel.
+function atualizar(el, html) {
+  const t = document.createElement("template"); t.innerHTML = html;
+  const novos = [...t.content.querySelectorAll("select[data-k]")], velhos = [...el.querySelectorAll("select[data-k]")];
+  const nome = (r) => (r.querySelector(".chosen span") || {}).textContent;
+  const mesmo = novos.length > 0 && novos.length === velhos.length && novos.every((n, i) => n.dataset.k === velhos[i].dataset.k) && nome(t.content) === nome(el);
+  if (!mesmo) { el.innerHTML = html; return; }
+  const sig = (sel) => [...sel.options].map((o) => o.value + "|" + o.textContent).join("\n");
+  novos.forEach((n, i) => {
+    const v = velhos[i], sel = n.querySelector("option[selected]");
+    if (sig(v) !== sig(n)) v.innerHTML = n.innerHTML;
+    if (sel) v.value = sel.value;
+  });
+}
 function drawChar() {
-  if (!C) { $("pc").innerHTML = `<input id="qc" placeholder="Buscar personagem…" autocomplete="off"><div id="rc" class="res"></div>`; return; }
+  if (!C) { if (!$("qc")) $("pc").innerHTML = `<input id="qc" placeholder="Buscar personagem…" aria-label="Buscar personagem" autocomplete="off"><div id="rc" class="res"></div>`; return; }
   const cm = TM[C.st[S.lc].phase], tm = TM[C.st[S.lt].phase];
   const tl = [["na", "Ataque normal"], ["sk", "Habilidade"], ["bu", "Explosão"]];
-  $("pc").innerHTML = `<div class="chosen"><span>${esc(C.name)}</span><button class="x" data-clear="c" aria-label="Trocar personagem">✕</button></div>
-  <div class="grid"><div><label>Nível atual</label><select data-k="lc">${opts(lvls(C.st, 0), S.lc)}</select></div>
-  <div><label>Nível alvo</label><select data-k="lt">${opts(lvls(C.st, S.lc), S.lt)}</select></div>
-  ${tl.map(([k, n]) => `<div><label>${n} atual</label><select data-k="${k}0">${opts(range(1, cm), S[k][0])}</select></div>
-  <div><label>${n} alvo</label><select data-k="${k}1">${opts(range(S[k][0], tm), S[k][1])}</select></div>`).join("")}
-  <div class="cap">O nível máximo de talento depende da ascensão alcançada.</div></div>`;
+  atualizar($("pc"), `<div class="chosen"><span>${esc(C.name)}</span><button class="x" data-clear="c" aria-label="Trocar personagem">✕</button></div>
+  <div class="grid"><div><label for="s-lc">Nível atual</label><select id="s-lc" data-k="lc">${opts(lvls(C.st, 0), S.lc)}</select></div>
+  <div><label for="s-lt">Nível alvo</label><select id="s-lt" data-k="lt">${opts(lvls(C.st, S.lc), S.lt)}</select></div>
+  ${tl.map(([k, n]) => `<div><label for="s-${k}0">${n} atual</label><select id="s-${k}0" data-k="${k}0">${opts(range(1, cm), S[k][0])}</select></div>
+  <div><label for="s-${k}1">${n} alvo</label><select id="s-${k}1" data-k="${k}1">${opts(range(S[k][0], tm), S[k][1])}</select></div>`).join("")}
+  <div class="cap">O nível máximo de talento depende da ascensão alcançada.</div></div>`);
 }
 function drawWeapon() {
-  if (!W) { $("pw").innerHTML = `<input id="qw" placeholder="Buscar arma…" autocomplete="off"><div id="rw" class="res"></div>`; return; }
-  $("pw").innerHTML = `<div class="chosen"><span>${esc(W.name)}</span><button class="x" data-clear="w" aria-label="Trocar arma">✕</button></div>
-  <div class="grid"><div><label>Nível atual</label><select data-k="wc">${opts(lvls(W.st, 0), S.wc)}</select></div>
-  <div><label>Nível alvo</label><select data-k="wt">${opts(lvls(W.st, S.wc), S.wt)}</select></div></div>`;
+  if (!W) { if (!$("qw")) $("pw").innerHTML = `<input id="qw" placeholder="Buscar arma…" aria-label="Buscar arma" autocomplete="off"><div id="rw" class="res"></div>`; return; }
+  atualizar($("pw"), `<div class="chosen"><span>${esc(W.name)}</span><button class="x" data-clear="w" aria-label="Trocar arma">✕</button></div>
+  <div class="grid"><div><label for="s-wc">Nível atual</label><select id="s-wc" data-k="wc">${opts(lvls(W.st, 0), S.wc)}</select></div>
+  <div><label for="s-wt">Nível alvo</label><select id="s-wt" data-k="wt">${opts(lvls(W.st, S.wc), S.wt)}</select></div></div>`);
 }
-let tok = 0;
+let tok = 0, ULTIMO = null;
+const ICONE = (i) => (i ? `https://gi.yatta.moe/assets/UI/${encodeURIComponent(i)}.png` : "");
+const fmt = (n) => n.toLocaleString("pt-BR");
 async function drawOut() {
-  const my = ++tok, tot = new Map(); let mora = 0;
+  const my = ++tok, grupos = [];   // cada etapa tem seu próprio total; o Mora é somado no fim
   if (C) {
-    mora += ascCost(C.data.upgrade && C.data.upgrade.promote, C.st[S.lc].phase, C.st[S.lt].phase, tot);
-    talents(C.data).forEach((p, i) => { const k = ["na", "sk", "bu"][i]; mora += talCost(p, S[k][0], S[k][1], tot); });
+    const asc = new Map(), tal = new Map();
+    const mAsc = ascCost(C.data.upgrade && C.data.upgrade.promote, C.st[S.lc].phase, C.st[S.lt].phase, asc);
+    let mTal = 0; talents(C.data).forEach((p, i) => { const k = ["na", "sk", "bu"][i]; mTal += talCost(p, S[k][0], S[k][1], tal); });
+    grupos.push({ t: "Ascensão do personagem", tot: asc, mora: mAsc }, { t: "Talentos", tot: tal, mora: mTal });
   }
-  if (W) mora += ascCost(W.data.upgrade && W.data.upgrade.promote, W.st[S.wc].phase, W.st[S.wt].phase, tot);
+  if (W) { const arm = new Map(); grupos.push({ t: "Arma", tot: arm, mora: ascCost(W.data.upgrade && W.data.upgrade.promote, W.st[S.wc].phase, W.st[S.wt].phase, arm) }); }
   $("so").hidden = !(C || W);
-  if (!(C || W)) return;
-  const ids = [...tot.keys()];
+  if (!(C || W)) { ULTIMO = null; return; }
+  const ids = [...new Set(grupos.flatMap((g) => [...g.tot.keys()]))];
   await Promise.all(ids.map(async (id) => {
     if (matCache.has(id)) return;
     try {
       const d = await j(API, "material/" + id), dias = [...new Set((d.source || []).map((s) => (s.days || []).map((x) => DIAS[String(x).toLowerCase()] || x).join("/")).filter(Boolean))].join(" / ");
-      matCache.set(id, { n: d.name, d: dias });
-    } catch (e) { matCache.set(id, { n: "Item #" + id, d: "" }); }
+      matCache.set(id, { n: d.name, d: dias, i: d.icon });
+    } catch (e) { matCache.set(id, { n: "Item #" + id, d: "", i: "" }); }
   }));
   if (my !== tok) return;
-  const rows = ids.map((id) => { const m = matCache.get(id); return `<li><span>${esc(m.n)} ${m.d ? `<span class="d">(${esc(m.d)})</span>` : ""}</span><span class="q">× ${tot.get(id).toLocaleString("pt-BR")}</span></li>`; });
-  if (mora) rows.push(`<li><span>Mora</span><span class="q">× ${mora.toLocaleString("pt-BR")}</span></li>`);
-  $("out").className = ""; $("out").innerHTML = rows.length ? `<ul>${rows.join("")}</ul>` : `<span class="hint">Nenhum material necessário — atual e alvo são iguais.</span>`;
+  const mora = grupos.reduce((a, g) => a + g.mora, 0), vis = grupos.filter((g) => g.tot.size);
+  const linha = (id, q) => { const m = matCache.get(id), src = ICONE(m.i); return { id, m, q, src }; };
+  const blocos = vis.map((g) => ({ t: g.t, itens: [...g.tot].map(([id, q]) => linha(id, q)) }));
+  const html = blocos.map((g) => `<h3>${esc(g.t)}</h3><ul>${g.itens.map(({ m, q, src }) =>
+    `<li><span class="mat">${src ? `<img src="${esc(src)}" alt="" width="30" height="30" loading="lazy" onerror="this.remove()">` : ""}<span>${esc(m.n)} ${m.d ? `<span class="d">(${esc(m.d)})</span>` : ""}</span></span><span class="q">× ${fmt(q)}</span></li>`).join("")}</ul>`).join("")
+    + (mora ? `<h3>Mora</h3><ul><li><span>Total de Mora</span><span class="q">× ${fmt(mora)}</span></li></ul>` : "");
+  const nomes = [C && C.name, W && W.name].filter(Boolean).join(" + ");
+  ULTIMO = html ? { nomes, blocos, mora } : null;
+  $("out").className = "";
+  $("out").innerHTML = html ? html + `<button type="button" class="copiar" id="copiar">Copiar lista</button>` : `<span class="hint">Nenhum material necessário — atual e alvo são iguais.</span>`;
+}
+// texto simples, pronto para colar no chat
+function textoLista() {
+  const u = ULTIMO; if (!u) return "";
+  const l = [`Materiais — ${u.nomes}`];
+  for (const g of u.blocos) { l.push("", g.t); g.itens.forEach(({ m, q }) => l.push(`• ${m.n}${m.d ? " (" + m.d + ")" : ""} × ${fmt(q)}`)); }
+  if (u.mora) l.push("", `Mora × ${fmt(u.mora)}`);
+  return l.join("\n");
 }
 function redraw() { normalize(); drawChar(); drawWeapon(); drawOut(); }
 
@@ -151,6 +192,8 @@ document.addEventListener("click", (e) => {
   const p = e.target.closest("[data-pick]"), x = e.target.closest("[data-clear]");
   if (p) { const [k, id] = p.dataset.pick.split(":"); pick(k, id); }
   if (x) { if (x.dataset.clear === "c") C = null; else W = null; redraw(); }
+  const cp = e.target.closest("#copiar");
+  if (cp) GX.copy(textoLista()).then((ok) => { GX.haptic(ok ? "ok" : "erro"); cp.textContent = ok ? "Copiado ✓" : "Não consegui copiar"; setTimeout(() => { if (cp.isConnected) cp.textContent = "Copiar lista"; }, 1600); });
 });
 document.addEventListener("change", (e) => {
   const k = e.target.dataset && e.target.dataset.k; if (!k) return; const v = +e.target.value;
@@ -160,12 +203,23 @@ document.addEventListener("change", (e) => {
   redraw();
 });
 
+// Cache das 4 listas (personagens e armas, pt e en) no localStorage. Guarda só o índice enxuto (id, nome pt, nome en):
+// abre na hora com o que já foi baixado e atualiza por trás, então personagem novo aparece na visita seguinte.
+const IDX_KEY = "materiais:idx:v1", IDX_MAX = 7 * 864e5;
+function idxSalvo() { try { const o = JSON.parse(localStorage.getItem(IDX_KEY)); return o && Date.now() - o.t < IDX_MAX && o.idx && Array.isArray(o.idx.c) && Array.isArray(o.idx.w) ? o.idx : null; } catch (_) { return null; } }
+async function baixarIdx() {
+  const [cp, wp, ce, we] = await Promise.all([j(API, "avatar"), j(API, "weapon"), j(APIEN, "avatar"), j(APIEN, "weapon")]);
+  const mk = (pt, en) => { const e = new Map(Object.values(en.items || {}).map((i) => [i.id, i.name])); return Object.values(pt.items || {}).map((i) => ({ id: i.id, n: i.name, en: e.get(i.id) || "" })); };
+  const idx = { c: mk(cp, ce), w: mk(wp, we) };
+  try { localStorage.setItem(IDX_KEY, JSON.stringify({ t: Date.now(), idx })); } catch (_) {}
+  return idx;
+}
 async function boot() {
   $("st").className = "hint"; $("st").textContent = "Carregando personagens e armas…";
   try {
-    const [cp, wp, ce, we] = await Promise.all([j(API, "avatar"), j(API, "weapon"), j(APIEN, "avatar"), j(APIEN, "weapon")]);
-    const mk = (pt, en) => { const e = new Map(Object.values(en.items || {}).map((i) => [i.id, i.name])); return Object.values(pt.items || {}).map((i) => ({ id: i.id, n: i.name, en: e.get(i.id) || "" })); };
-    IDX = { c: mk(cp, ce), w: mk(wp, we) };
+    const salvo = idxSalvo();
+    if (salvo) { IDX = salvo; baixarIdx().then((i) => { IDX = i; }).catch(() => {}); }
+    else IDX = await baixarIdx();
     $("st").hidden = true; $("sc").hidden = false; $("sw").hidden = false; redraw();
     const q = new URLSearchParams(location.search);       // ?c=<id>&w=<id>
     if (q.get("c")) await pick("c", q.get("c"));
@@ -177,6 +231,5 @@ async function boot() {
 }
 boot();
 </script>
-<script src="../extras.js"></script>
 </body>
 </html>

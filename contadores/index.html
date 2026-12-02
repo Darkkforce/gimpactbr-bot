@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Contadores</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="../extras.js"></script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#8b7cf6);--act:var(--tg-theme-button-text-color,#fff)}
-@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6)}}
+:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#6a59e6);--ac-text:var(--tg-theme-button-color,#a79bff);--act:var(--tg-theme-button-text-color,#fff);--danger:var(--tg-theme-destructive-text-color,#ff7a7f);--danger-bg:#c42a30;--warn:#f2b53a;--font:"Sora",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6);--ac-text:var(--tg-theme-button-color,#5b4bd6);--danger:var(--tg-theme-destructive-text-color,#c1272d);--warn:#b97a00}}
 *{box-sizing:border-box}html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 var(--font);padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
 main{max-width:560px;margin:0 auto}
 h1{font-size:1.4rem;margin:0 0 12px}h2{font-size:.95rem;margin:16px 0 6px;color:var(--hint);font-weight:600}
 .seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
@@ -19,21 +23,22 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 input{width:100%;padding:10px 12px;border:0;border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
 .btn{padding:9px 14px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font:inherit;font-weight:600;cursor:pointer}
 .btn.alt{background:color-mix(in srgb,var(--hint) 28%,transparent);color:var(--tx);font-weight:500}
-.btn.del{background:#e5484d;color:#fff}
+.btn.del{background:transparent;color:var(--danger);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 55%,transparent);font-weight:500}
 .btn:disabled{opacity:.55;cursor:wait}
 .card{background:var(--sf);border-radius:14px;padding:12px;margin-bottom:10px}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
 .m{color:var(--hint);font-size:.85rem}
 .bar{height:6px;border-radius:3px;background:color-mix(in srgb,var(--hint) 30%,transparent);margin:8px 0;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
-details{margin-top:8px}summary{cursor:pointer;color:var(--ac);font-weight:600;padding:4px 0}
+details{margin-top:8px}summary{cursor:pointer;color:var(--ac-text);font-weight:600;padding:4px 0}
 .act{margin:10px 0;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--hint) 25%,transparent)}
-.act label{display:block;font-size:.8rem;color:var(--hint);margin:6px 0 3px}
+.act label,.quick label{display:block;font-size:.8rem;color:var(--hint);margin:6px 0 3px}
+.quick{margin-top:10px}.quick .row{margin-top:0;flex-wrap:nowrap}.quick input{flex:1;min-width:0}.quick .btn{flex:none}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hist{font-size:.82rem;margin:4px 0}.hist b{font-weight:600}
 #msg{position:sticky;top:calc(env(safe-area-inset-top,0px) + 6px);z-index:20}
 #msg div{padding:10px 12px;border-radius:10px;margin-bottom:8px;background:var(--ac);color:var(--act)}
-#msg div.e{background:#e5484d;color:#fff}
+#msg div.e{background:var(--danger-bg);color:#fff}
 .empty{color:var(--hint);padding:10px 0}
 .help{margin-top:16px;font-size:.82rem;color:var(--hint)}.help button{margin-top:6px}
 .dbg{font-size:.8rem;white-space:pre-wrap;word-break:break-word}
@@ -48,13 +53,14 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--ac);font-weight:600;pa
 </main>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) { tg.ready(); tg.expand(); GX.theme(); }
 const API = "https://bot-vnic.tailbd6ffe.ts.net";      // endereço fixo da API do bot (Tailscale Funnel)
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const nf = (n) => Number(n).toLocaleString("pt-BR");
 const TIPO = { add: "Saldo atualizado", use: "Gasto", set: "Ajuste manual", "correcao-saldo": "Correção de saldo", "undo-gasto": "Gasto desfeito" };
-let D = null, SEL = null, DEBUG = false; const OPEN = new Set(); let busy = false;
+const store = { get(k) { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+let D = null, SEL = Number(store.get("contadores_chat")) || null, DEBUG = false; const OPEN = new Set(); let busy = false;
 
 function toast(t, erro) {
   const d = document.createElement("div"); if (erro) d.className = "e"; d.textContent = t; $("msg").appendChild(d);
@@ -94,12 +100,12 @@ function cardHtml(c) {
   const hist = c.history.length ? c.history.map((h) => `<div class="hist"><b>${esc(TIPO[h.type] || h.type)}</b> ${nf(h.before)} → ${nf(h.after)} <span class="m">· ${esc(h.reason)} · ${esc(fd(h.date))}</span></div>`).join("") : `<div class="m">Sem histórico ainda.</div>`;
   return `<div class="card" data-cid="${esc(c.id)}">
   <div class="top"><b>${esc(c.name)}</b><span class="m">${nf(c.current)} / ${nf(c.goal)} (${c.percent}%)</span></div>
-  <div class="bar"><i style="width:${c.percent}%"></i></div>
+  <div class="bar" role="progressbar" aria-label="Progresso de ${esc(c.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.max(0, Number(c.percent) || 0))}"><i style="width:${Math.min(100, Math.max(0, Number(c.percent) || 0))}%"></i></div>
   <div class="m">Saldo atual <b>${nf(c.saldo)}</b> · Gasto <b>${nf(c.spent)}</b> · Faltando <b>${nf(c.faltando)}</b></div>
   ${estHtml(c.estimativa)}
+  <div class="quick"><label for="q-${esc(c.id)}">Atualizar saldo — quanto você tem agora (gastos são detectados sozinhos)</label>
+    <div class="row"><input id="q-${esc(c.id)}" name="total" inputmode="numeric" placeholder="ex.: 1500"><button class="btn" data-op="add">Atualizar</button></div></div>
   <details data-did="${esc(c.id)}"${open}><summary>Ações</summary>
-   <div class="act" data-op-group="add"><label>Atualizar saldo — quanto você tem agora (gastos são detectados sozinhos)</label>
-     <div class="row"><input name="total" inputmode="numeric" placeholder="ex.: 1500" aria-label="Saldo atual"><button class="btn" data-op="add">Atualizar</button></div></div>
    <div class="act"><label>Registrar gasto</label>
      <div class="g2"><input name="amount" inputmode="numeric" placeholder="Quantidade" aria-label="Quantidade gasta"><input name="note" placeholder="Motivo (opcional)" maxlength="100" aria-label="Motivo"></div>
      <div class="row"><button class="btn" data-op="use">Registrar gasto</button>${c.spentHistory.length ? `<button class="btn alt" data-op="undo">Desfazer último gasto</button>` : ""}</div></div>
@@ -126,8 +132,38 @@ function finHtml(ch) {
   const mais = ch.finishedTotal > L.length ? `<div class="m">… e mais ${ch.finishedTotal - L.length}. A lista completa está em /contador finalizados no chat.</div>` : "";
   return `<details data-did="__fin"${OPEN.has("__fin") ? " open" : ""}><summary>Finalizados (${ch.finishedTotal ?? L.length})</summary>${itens}${mais}</details>`;
 }
-function render() {
+// Guarda o que o usuário digitou (e o foco) antes de redesenhar e restaura depois.
+// Chave = card (id do contador ou "novo") + nome do campo + posição entre os campos de mesmo nome.
+function chaveCampo(el) {
+  const card = el.closest("[data-cid],[data-fid]"), dono = card ? (card.dataset.cid || card.dataset.fid) : (el.closest("#novo") ? "novo" : null);
+  if (!dono || !el.name) return null;
+  const mesmos = [...(card || $("novo")).querySelectorAll(`[name="${el.name}"]`)];
+  return dono + "|" + el.name + "|" + mesmos.indexOf(el);
+}
+function guardarCampos() {
+  const v = new Map();
+  document.querySelectorAll("#body input[name]").forEach((el) => { const k = chaveCampo(el); if (k && el.value) v.set(k, el.value); });
+  const a = document.activeElement;
+  return { v, foco: a && a.matches && a.matches("#body input[name]") ? chaveCampo(a) : null, pos: a && a.selectionStart != null ? a.selectionStart : null };
+}
+function restaurarCampos(s, limpar) {
+  document.querySelectorAll("#body input[name]").forEach((el) => {
+    const k = chaveCampo(el); if (!k) return;
+    if (limpar && k.split("|")[0] === limpar) return;           // card da ação concluída volta limpo
+    if (s.v.has(k)) el.value = s.v.get(k);
+    if (s.foco && k === s.foco && !(limpar && k.split("|")[0] === limpar)) { el.focus({ preventScroll: true }); try { if (s.pos != null) el.setSelectionRange(s.pos, s.pos); } catch (_) {} }
+  });
+}
+// pede confirmação ao fechar o Mini App enquanto algum campo estiver preenchido
+function fechamento() { GX.confirmClose([...document.querySelectorAll("#body input[name]")].some((el) => el.value.trim())); }
+document.addEventListener("input", fechamento);
+document.addEventListener("keydown", (e) => {   // Enter no campo rápido atualiza o saldo
+  if (e.key !== "Enter" || !e.target.matches || !e.target.matches(".quick input")) return;
+  e.preventDefault(); const b = e.target.closest(".quick").querySelector("[data-op]"); if (b) b.click();
+});
+function render(limpar) {
   if (!D) return;
+  const salvo = guardarCampos();
   if (SEL == null || !D.chats.some((c) => c.chatId === SEL)) SEL = D.chats.find((c) => c.counters.length)?.chatId ?? D.chats[0].chatId;
   $("chats").innerHTML = D.chats.map((c) => `<button type="button" data-chat="${c.chatId}" aria-pressed="${c.chatId === SEL}">${esc(c.title)}${c.counters.length ? " (" + c.counters.length + ")" : ""}</button>`).join("");
   const ch = D.chats.find((c) => c.chatId === SEL);
@@ -138,6 +174,8 @@ function render() {
     (ch.counters.length ? ch.counters.map(cardHtml).join("") : `<div class="empty">Nenhum contador ativo neste chat.</div>`) + finHtml(ch) +
     `<div class="help">Não vê um grupo aqui? A lista mostra grupos onde você é membro e que já tenham contadores, ou onde o bot já viu você escrever. Crie um contador no grupo com <b>/contador nome inicial meta</b> (ou mande qualquer mensagem lá) e recarregue.
       <div><button type="button" class="btn alt" id="dbgbtn">Ver diagnóstico</button></div>${D.debug ? dbgHtml(D.debug) : ""}</div>`;
+  restaurarCampos(salvo, limpar);
+  fechamento();
 }
 function dbgHtml(d) {
   const ex = d.excluidos.length ? d.excluidos.map((x) => `• ${esc(x.title)} (${x.chatId})${x.itens != null ? " — " + x.itens + " contador(es)" : ""}${x.visto ? ", bot já viu você" : ""}: ${esc(x.motivo)}`).join("\n") : "Nenhum grupo foi descartado.";
@@ -146,9 +184,9 @@ function dbgHtml(d) {
     `\nDescartados (ou aceitos por regra alternativa):\n${ex}` +
     (d.ocultos ? `\n\n+ ${d.ocultos} grupo(s) com contadores onde você não é membro (nome e dados ocultos por privacidade).` : "") + `</div>`;
 }
-async function load() {
-  try { D = await call("/api/counters" + (DEBUG ? "?debug=1" : "")); render(); }
-  catch (e) { $("body").innerHTML = `<div class="card" style="color:#e5484d">${esc(e.message)}<div class="row"><button class="btn" id="rt">Tentar de novo</button></div></div>`; $("rt").onclick = load; }
+async function load(limpar) {
+  try { D = await call("/api/counters" + (DEBUG ? "?debug=1" : "")); render(typeof limpar === "string" ? limpar : undefined); }
+  catch (e) { $("body").innerHTML = `<div class="card" style="color:var(--danger)">${esc(e.message)}<div class="row"><button class="btn" id="rt">Tentar de novo</button></div></div>`; $("rt").onclick = load; }
 }
 function confirmar(t) { return new Promise((res) => (tg && tg.showConfirm ? tg.showConfirm(t, res) : res(window.confirm(t)))); }
 
@@ -156,9 +194,9 @@ document.addEventListener("toggle", (e) => { const id = e.target.dataset && e.ta
 document.addEventListener("click", async (e) => {
   if (e.target.closest("#dbgbtn")) { DEBUG = true; await load(); return; }
   const ch = e.target.closest("[data-chat]");
-  if (ch) { SEL = Number(ch.dataset.chat); render(); return; }
+  if (ch) { SEL = Number(ch.dataset.chat); store.set("contadores_chat", SEL); render(); return; }
   const b = e.target.closest("[data-op]"); if (!b || busy) return;
-  const op = b.dataset.op, scope = b.closest(".act"), card = b.closest("[data-cid],[data-fid]");
+  const op = b.dataset.op, scope = b.closest(".act, .quick"), card = b.closest("[data-cid],[data-fid]");
   const val = (n) => (scope.querySelector(`[name=${n}]`) || {}).value;
   const base = `/api/counters/${SEL}`, cid = card && (card.dataset.cid || card.dataset.fid);
   try {
@@ -174,13 +212,13 @@ document.addEventListener("click", async (e) => {
     else if (op === "delete") { if (!(await confirmar("Remover este contador? Isso não pode ser desfeito."))) return; path = `${base}/${cid}/delete`; body = {}; ok = "Contador removido."; }
     busy = true; b.disabled = true;
     const r = await call(path, "POST", body);
+    GX.haptic("ok");
     toast(op === "add" ? (r.gastoDetectado > 0 ? `Saldo atualizado. Gasto detectado: ${nf(r.gastoDetectado)}.` : "Saldo atualizado.") : ok);
-    await load();
-  } catch (err) { toast(err.message, true); }
+    await load(op === "new" ? "novo" : cid);
+  } catch (err) { GX.haptic("erro"); toast(err.message, true); }
   finally { busy = false; if (b.isConnected) b.disabled = false; }
 });
 load();
 </script>
-<script src="../extras.js"></script>
 </body>
 </html>

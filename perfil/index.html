@@ -5,11 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perfil — Genshin e Star Rail</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="../extras.js"></script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#8b7cf6);--act:var(--tg-theme-button-text-color,#fff)}
-@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6)}}
+:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#6a59e6);--ac-text:var(--tg-theme-button-color,#a79bff);--act:var(--tg-theme-button-text-color,#fff);--danger:var(--tg-theme-destructive-text-color,#ff7a7f);--danger-bg:#c42a30;--warn:#f2b53a;--font:"Sora",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6);--ac-text:var(--tg-theme-button-color,#5b4bd6);--danger:var(--tg-theme-destructive-text-color,#c1272d);--warn:#b97a00}}
 *{box-sizing:border-box}html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 var(--font);padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
 main{max-width:560px;margin:0 auto}
 h1{font-size:1.4rem;margin:0 0 12px}h2{font-size:.95rem;margin:16px 0 6px;color:var(--hint);font-weight:600}
 .seg{display:flex;gap:6px;margin-bottom:8px}
@@ -36,7 +40,14 @@ details.ch summary .txt{flex:1;min-width:0}
 .art .pc{width:36px;height:36px;object-fit:contain;flex:none;border-radius:8px;background:color-mix(in srgb,var(--hint) 15%,transparent)}
 .art .bd{min-width:0}
 .art b{font-size:.9rem}
-.err{color:#e5484d}
+.err{color:var(--danger)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sk{background:color-mix(in srgb,var(--hint) 22%,transparent);border-radius:8px;animation:sk 1.2s ease-in-out infinite}
+.sk.c{border-radius:50%;flex:none}
+@keyframes sk{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+.skrow{display:flex;gap:10px;align-items:center;background:var(--sf);border-radius:14px;margin-top:8px;padding:10px 12px}
+.skrow .l{flex:1;display:grid;gap:7px}
 </style>
 </head>
 <body>
@@ -48,7 +59,7 @@ details.ch summary .txt{flex:1;min-width:0}
 </main>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
+if (tg) { tg.ready(); tg.expand(); GX.theme(); }
 const API = "https://bot-vnic.tailbd6ffe.ts.net";      // endereço fixo da API do bot (Tailscale Funnel)
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -86,13 +97,25 @@ function hsrChar(c) {
       (r.main ? `<b>${esc(r.main.label)}: ${esc(r.main.value)}</b><br>` : "") +
       `<span class="m">${r.subs.map((s) => esc(s.label) + " " + esc(s.value)).join(" · ")}</span></div></div>`).join("") + `</div>`;
 }
+// Taxa e Dano Crít. para a linha-resumo. Genshin traz os números; no Star Rail procura pelo rótulo (sem achar, não mostra nada).
+function critResumo(c, game) {
+  let tc = null, dc = null;
+  if (game === "genshin") { if (c.stats && c.stats.cr != null && c.stats.cd != null) { tc = c.stats.cr + "%"; dc = c.stats.cd + "%"; } }
+  else if (Array.isArray(c.stats)) {
+    const f = (re) => { const x = c.stats.find((s) => re.test(String(s.label))); return x ? x.value : null; };
+    tc = f(/(taxa|rate).*cr[ií]t|cr[ií]t.*(taxa|rate)/i); dc = f(/(dano|dmg|damage).*cr[ií]t|cr[ií]t.*(dano|dmg|damage)/i);
+  }
+  return tc != null && dc != null ? `Taxa Crít. ${esc(tc)} · Dano Crít. ${esc(dc)}` : "";
+}
 function charCard(c, game) {
   const sub = [`Nv. ${c.level}`, game === "hsr" ? "E" + c.eidolon : "C" + c.constellation, stars(c.rarity), esc(c.element), esc(c.path)].filter(Boolean).join(" · ");
   const img = c.icon ? `<img src="${esc(c.icon)}" alt="" width="44" height="44" loading="lazy" onerror="this.style.visibility='hidden'">` : `<span style="width:44px"></span>`;
   const eq = game === "genshin" ? c.weapon : c.lightCone;
   const mini = eq && eq.icon ? `<img class="wi" src="${esc(eq.icon)}" alt="" title="${esc(eq.name)}" width="40" height="40" loading="lazy" onerror="this.style.visibility='hidden'">` : "";
-  return `<details class="ch"><summary>${img}<span class="txt"><b>${esc(c.name)}</b><br><span class="m">${sub}</span></span>${mini}</summary>${game === "genshin" ? genshinChar(c) : hsrChar(c)}</details>`;
+  return `<details class="ch"><summary>${img}<span class="txt"><b>${esc(c.name)}</b><br><span class="m">${sub}</span>${critResumo(c, game) ? `<br><span class="m">${critResumo(c, game)}</span>` : ""}</span>${mini}</summary>${game === "genshin" ? genshinChar(c) : hsrChar(c)}</details>`;
 }
+const skeleton = () => `<span class="vh">Buscando…</span><div class="card" aria-hidden="true"><div class="sk" style="height:20px;width:45%"></div><div class="sk" style="height:12px;width:70%;margin-top:10px"></div></div>
+  <div aria-hidden="true">${Array.from({ length: 4 }, () => `<div class="skrow"><div class="sk c" style="width:44px;height:44px"></div><div class="l"><div class="sk" style="height:14px;width:50%"></div><div class="sk" style="height:11px;width:75%"></div></div><div class="sk" style="width:40px;height:40px"></div></div>`).join("")}</div>`;
 function render(d) {
   const p = d.player;
   const meta = [`Nv. ${p.level ?? "?"}`, p.worldLevel != null ? `Mundo ${p.worldLevel}` : "", p.achievements != null ? `${p.achievements} conquistas` : "", p.abyss ? `Abismo ${p.abyss}` : ""].filter(Boolean).join(" · ");
@@ -108,15 +131,16 @@ async function search(e) {
   if (!/^\d{9,10}$/.test(uid)) { $("out").innerHTML = `<div class="err card">O UID tem 9 ou 10 números.</div>`; return; }
   if (!tg || !tg.initData) { $("out").innerHTML = `<div class="err card">Abra esta miniapp pelo Telegram (pelo bot), não pelo navegador.</div>`; return; }
   store.set("perfil_uid_" + G, uid);
-  const my = ++tok; $("out").innerHTML = `<div class="m card">Buscando…</div>`;
+  const my = ++tok; $("out").innerHTML = skeleton(); $("out").setAttribute("aria-busy", "true");
   try {
     const r = await fetch(`${API}/api/enka/${G}/${uid}`, { headers: { Authorization: "tma " + tg.initData } });
     const d = await r.json().catch(() => ({}));
     if (my !== tok) return;
     if (!r.ok) throw new Error(d.error || `Erro ${r.status}`);
-    render(d);
+    $("out").removeAttribute("aria-busy"); render(d); GX.haptic("ok");
   } catch (err) {
     if (my !== tok) return;
+    $("out").removeAttribute("aria-busy"); GX.haptic("erro");
     const falhaRede = err instanceof TypeError;
     $("out").innerHTML = `<div class="err card">${esc(falhaRede ? "Não consegui falar com o servidor do bot. Tente de novo em instantes." : err.message)}</div>`;
   }
@@ -130,6 +154,5 @@ $("f").addEventListener("submit", search);
   if (q.get("u")) { $("uid").value = q.get("u"); search(); } else if ($("uid").value) search();
 })();
 </script>
-<script src="../extras.js"></script>
 </body>
 </html>
