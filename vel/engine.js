@@ -4,74 +4,63 @@
 //   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   spdBuffs: [{ slot, f|p, turns, on: "start"|"after", n }]   ults: { "slot:n": 0..5 }
 //   opt:   { spd: { slot, value }, base }  — sobrescreve a SPD de uma unidade / o limite de AV (usado pelo solve)
 (function (root) {
+const MECH = typeof module !== "undefined" ? require("./mechanics.js") : root.HSRMech;
 const SP0 = { start: 3, max: 5 };
 function simulate(inp, opt) {
   opt = opt || {};
   const rules = inp.rules, base = opt.base != null ? opt.base : inp.base, labels = inp.labels || {};
   const U = inp.units.map((u) => ({ ...u }));
   if (opt.spd) { const t = U.find((u) => u.slot === opt.spd.slot); if (t) { t.spd = opt.spd.value; U.forEach((m) => { if (m.own === t.slot) m.spd = (t.spd * m.pc) / 100; }); } }
-  // SP: sem kit → B +1 · S −1 (⚠ se não houver) · U 0. Com kit (inp.kits = [{ slot, kit }], ver kits.js) valem as regras do personagem.
+  // SP: sem kit → B +1 · S −1 (⚠ se não houver) · U 0. Com kit (inp.kits = [{ slot, kit }], ver kits.core.js) valem as regras do personagem.
+  // O que é número (cap, custos, eidolons) é lido direto do kit; o que é regra própria (Gem, SP guardado, Cargas, ataque conjunto)
+  // vem de mechanics.js: cada kit liga as suas pelos campos (kit.gem, kit.bank…) e o motor só chama os ganchos.
   const KS = {}; (inp.kits || []).forEach((k) => { KS[k.slot] = k.kit; });
   const kl = Object.values(KS), spb = inp.sp || SP0;
   const sp = { max: spb.max + kl.reduce((t, k) => t + (k.cap || 0), 0) };
-  let spv = Math.min(sp.max, spb.start + kl.reduce((t, k) => t + (k.start || 0), 0)), gem = 0, muteGem = false;
-  const GK = kl.find((k) => k.gem), GKslot = GK ? Object.keys(KS).find((q) => KS[q] === GK) : undefined;   // Gem Energy (Rin)
-  if (GK) gem = GK.gem.start;
-  Object.defineProperty(sp, "cur", { get: () => spv, set: (v) => { if (GK && !muteGem) gem += Math.abs(v - spv); spv = v; } });   // +1 Gem por SP gasto/recuperado
-  const spStart = spv, usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp);
-  const bk = kl.find((k) => k.bank); let bank = 0;   // SP excedente da Ult guardado (Sparkle)
-  const ults = inp.ults || {}, ultK = kl.find((k) => k.bank && k.U && k.U.sp > 0);   // ults[ação] = nº de usos da Skill antes da Ult da Sparkle (0 = antes de gastar)
+  let spv = Math.min(sp.max, spb.start + kl.reduce((t, k) => t + (k.start || 0), 0)), muted = false;
+  const usesSP = Object.keys(labels).some((k) => labels[k]) || rules.some((r) => r.sp), spStart = spv;
+  const insts = [], H = {};   // instâncias de mecânicas (uma por kit que usa a mecânica) e a ordem de execução de cada gancho
+  const hooks = (h) => H[h] || (H[h] = insts.map((i, ix) => ({ i, ix })).filter(({ i }) => i.m[h])
+    .sort((x, y) => ((x.i.m.order && x.i.m.order[h]) ?? MECH.list.indexOf(x.i.m)) - ((y.i.m.order && y.i.m.order[h]) ?? MECH.list.indexOf(y.i.m)) || x.ix - y.ix).map(({ i }) => i));
+  const runAll = (h, X) => hooks(h).reduce((r, i) => (i.m[h](i, X) ? true : r), false);                       // todas as instâncias; true se alguma tratou
+  const runOwn = (h, slot, X) => hooks(h).filter((i) => i.slot === slot).reduce((r, i) => (i.m[h](i, X) ? true : r), false);   // só as do personagem `slot`
   const gain = (x) => { sp.cur = Math.max(0, Math.min(sp.max, sp.cur + x)); };
-  const FU = Object.keys(KS).filter((q) => KS[q].fu).map((q) => ({ slot: +q, kit: KS[q], ch: KS[q].fu.c0 }));   // ataque extra (Cargas)
-  const rinS = Object.keys(KS).find((q) => KS[q].joint), J = rinS !== undefined ? KS[rinS].joint : null;       // ataque conjunto
-  const arcS = J ? Object.keys(KS).find((q) => KS[q].id === J.by) : undefined; let jt = false;
+  Object.defineProperty(sp, "cur", { get: () => spv, set: (v) => { const from = spv; spv = v; if (!muted && from !== v) runAll("spChange", { from, to: v }); } });
+  sp.silent = (v) => { muted = true; sp.cur = v; muted = false; };   // escreve o SP sem avisar as mecânicas (elas já contabilizaram)
+  Object.keys(KS).forEach((q) => MECH.list.forEach((m) => { if (KS[q][m.key]) insts.push(Object.assign({ m, slot: +q, kit: KS[q] }, m.create ? m.create(KS[q], +q, { kits: KS }) : {})); }));
+  const ults = inp.ults || {}, uw = insts.find((i) => i.m.ultWindow && i.m.ultWindow(i.kit));   // uw: kit cuja Ult o jogador marca para o turno de outro aliado (ults[ação] = nº de usos da Skill antes dela; 0 = antes de gastar)
+  // Ult de um personagem (no turno dele ou marcada no turno de outro): o SP é tratado pela mecânica (ultSp) ou, sem ela, aplica kit.U.sp; depois os efeitos extras
+  const castUlt = (slot, X) => { if (!runOwn("ultSp", slot, X)) gain(KS[slot].U.sp || 0); runOwn("ult", slot, X); };
   const note = (e, text) => ev.push({ mark: true, av: e.av, ri: -1, text });
   let enhNow = false;   // a ação atual usou a Skill aprimorada (gatilho de buffs de SPD)
   const spStep = (a, e) => {
     enhNow = false; if (a.k >= 2) return;
     const key = (a.k === 0 ? 0 : a.i + 1) + ":" + a.n, raw = labels[key] || "", L = raw[0] || "", n = Number(raw.slice(1)) || 1, kit = KS[a.slot], d = (kit && kit[L]) || null;
-    const ua = ultK && ults[key] !== undefined && ults[key] !== "" ? Number(ults[key]) : null; let ultDone = ua === null;
-    const ultNow = (when) => {   // Ult da Sparkle durante o turno desta unidade: recupera até o limite e guarda o excesso
-      if (ultDone) return; ultDone = true;
-      const inc = ultK.U.sp, got = Math.min(inc, Math.max(0, sp.max - sp.cur)); sp.cur += got; bank = Math.min(ultK.bank, bank + inc - got);
-      note(e, `↳ ${ultK.name}: Ult +${inc} SP ${when}`);
-      if (inc > got) note(e, `↳ ${ultK.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
-    };
+    const X = { a, e, L, n, kit, d, sp, gain, note, enh: false, when: null, j: 0 };   // contexto que as mecânicas recebem
+    const ua = uw && ults[key] !== undefined && ults[key] !== "" ? Number(ults[key]) : null; let ultDone = ua === null;
+    const ultNow = (when) => { if (ultDone) return; ultDone = true; castUlt(uw.slot, { ...X, when }); };   // Ult marcada para o turno desta unidade
     if (kit && kit.turnStart) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
     if (ua === 0) ultNow("(antes dos gastos do turno)");
     if (!kit) { if (L === "B") gain(1); else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; } }
     else if (L === "B") gain(d.sp != null ? d.sp : 1);
-    else if (L === "U") {
-      const inc = d.sp || 0;
-      if (kit.bank && inc > 0) {   // recupera até o limite; o excesso é guardado (máx. kit.bank)
-        const got = Math.min(inc, Math.max(0, sp.max - sp.cur)); sp.cur += got; bank = Math.min(kit.bank, bank + inc - got);
-        if (inc > got) note(e, `↳ ${kit.name}: excesso de ${inc - got} SP guardado (total ${bank})`);
-      } else gain(inc);
-      if (kit.gem && kit.gem.ult) gem += kit.gem.ult;   // Ult da Rin: +12 Gem
-      const f = FU.find((x) => x.slot === a.slot); if (f && d.ch) f.ch = Math.min(f.kit.fu.max, f.ch + d.ch); }
+    else if (L === "U") castUlt(a.slot, X);
     else if (L === "S") {
-      if (d.enh && (sp.cur >= d.enh.min || (GK && gem >= d.enh.gem))) {   // Skill aprimorada: SP ≥ 7 ou Gem ≥ 15
-        enhNow = true; const take = Math.max(0, sp.cur - d.enh.to);
-        if (GK) { muteGem = true; sp.cur -= take; muteGem = false; gem += take * d.enh.per; for (let c = 0; gem >= 3 && c < 33; c++) gem -= 3; }   // +2 Gem por SP gasto; depois 3 Gem por repetição (sobra Gem mod 3)
-        else if (take) sp.cur = d.enh.to;
-      }
-      else {
+      let done = runOwn("skill", a.slot, X);   // mecânica própria pode tratar a Skill sozinha (Rin: aprimorada por Gem)
+      if (!done && d.enh && sp.cur >= d.enh.min) { X.enh = true; const take = Math.max(0, sp.cur - d.enh.to); if (take) sp.cur = d.enh.to; done = true; }   // Skill aprimorada por SP
+      if (X.enh) enhNow = true;
+      if (!done) {
         const cost = -(d.sp != null ? d.sp : -1), uses = d.multi ? Math.min(n, d.multi) : 1;
         for (let j = 1; j <= uses; j++) {
           if (sp.cur < cost) { e.short = true; break; }
           sp.cur -= cost;
           if (d.e1 && j === d.e1.at) gain(d.e1.sp);
-          if (J && String(a.slot) === arcS && !jt && (sp.cur <= J.atMost || j === J.uses)) { jt = true; gain(J.sp); note(e, `↳ ataque conjunto (${KS[rinS].name} + ${kit.name}): +${J.sp} SP`); }
+          X.j = j; runAll("skillUse", X);   // ex.: ataque conjunto
           if (ua === j) ultNow(`(depois da ${j}ª flecha)`);
         }
       }
     }
     ultNow("(no fim das ações do turno)");   // Ult marcada para depois de mais usos do que o turno teve
-    if (L && (!d || d.atk !== false)) FU.forEach((f) => { if (f.slot !== a.slot && f.ch > 0) { f.ch--; gain(f.kit.fu.sp); note(e, `↳ ${f.kit.name}: ataque extra +${f.kit.fu.sp} SP (Cargas: ${f.ch})`); } });
-    if (bk && bank > 0 && sp.cur < sp.max) {   // fim do turno de um aliado: o SP guardado volta até o limite
-      const x = Math.min(bank, sp.max - sp.cur); gain(x); bank -= x; note(e, `↳ ${bk.name}: SP guardado devolve +${x} (restam ${bank})`);
-    }
-    if (J && String(a.slot) === rinS) jt = false;   // o ataque conjunto renova quando o turno da Rin termina
+    runAll("afterAction", X);                // ataque extra, SP guardado voltando, renovação do ataque conjunto…
     if (usesSP) e.sp = sp.cur;
   };
   U.forEach((u) => { u.base = u.spd; u.mods = []; });
@@ -107,12 +96,16 @@ function simulate(inp, opt) {
   const spdStart = U.filter((u) => u.k < 2).map((u) => ({ name: u.name, spd: u.spd }));   // SPD em batalha no início (com buffs)
   const afterBuffs = (a, T) => BF.forEach((b) => { if (b.slot === a.slot && ((b.on === "after" && a.n === b.n) || (b.on === "enh" && enhNow))) { addMod(a, b, T, true); note({ av: T }, `↳ ${a.name}: ${bTxt(b)}`); } });
   let nAct = 0, guard = 0;
-  while (nAct < 250 && guard++ < 3000) {
-    let a = U[0]; for (const u of U) if (u.next < a.next - 1e-9) a = u;
+  // e0.tie = nomes das unidades com quem a ação empatou no AV.
+  // Empate de AV (diferença ≤ 1e-9): por padrão age quem vem primeiro na lista (foco, aliados, inimigos, invocações).
+  // inp.tieBreak = "enemyFirst" faz os inimigos agirem primeiro nos empates — o pior caso, para conferir se a conta aguenta.
+  const prio = inp.tieBreak === "enemyFirst" ? (u) => (u.k === 2 ? 0 : 1) : () => 0, MAXACT = 250, MAXLOOP = 3000;
+  while (nAct < MAXACT && guard++ < MAXLOOP) {
+    let a = U[0]; for (const u of U) if (u.next < a.next - 1e-9 || (Math.abs(u.next - a.next) <= 1e-9 && prio(u) < prio(a))) a = u;
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next; a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; ev.push(e0); spStep(a, e0); afterBuffs(a, T);
+    const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); spStep(a, e0); afterBuffs(a, T);
     a.next = T + 10000 / a.spd;
     if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
     const mine = (ru) => ru.a === a.slot && (!ru.ns || ru.ns.has(a.n)), src = `${a.name} (${a.n}ª ação)`;
@@ -121,16 +114,17 @@ function simulate(inp, opt) {
     rules.forEach((ru) => { if (mine(ru) && ru.w !== "d") fire(ru, T, src); });
     avEv.forEach((x) => { if (!x.done && x.av <= T + 1e-9) { x.done = true; fire(x.ru, T, `no AV ${x.av}`); } });
     flush(T);
-    if (usesSP && a.k < 2) { e0.sp = sp.cur; if (GK && String(a.slot) === GKslot) e0.gem = gem; }   // SP exibido na ação: depois do rótulo e das regras dessa ação
+    if (usesSP && a.k < 2) { e0.sp = sp.cur; runOwn("expose", a.slot, { e: e0 }); }   // SP exibido na ação: depois do rótulo e das regras dessa ação
   }
-  return { ev, units: U, ign, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!ultK, spdInfo, spdStart, hasGem: !!GK };
+  // truncated: a simulação parou nos limites de segurança (250 ações / 3000 passos) com ações ainda dentro do AV pedido — o resultado está incompleto
+  const truncated = (nAct >= MAXACT || guard >= MAXLOOP) && U.some((u) => u.next <= base + 1e-9);
+  return { ev, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw, spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
 }
 
-// menor SPD (passo 0,01) de uma unidade que cumpre a condição; null se nem com `hi`.
+// A condição como função da SPD: ok(v) simula com a unidade `slot` valendo v e diz se a condição vale.
 //   cond: { type: "acts", n, av }  ou  { type: "before", k, m, vs }
-function solve(inp, slot, cond, hi) {
-  hi = hi || 500;
-  const ok = (v) => {
+function okFn(inp, slot, cond) {
+  return (v) => {
     const s = simulate(inp, { spd: { slot, value: v }, base: cond.type === "acts" ? cond.av : undefined });
     const mine = s.ev.filter((e) => !e.mark && !e.x && e.slot === slot);
     if (cond.type === "acts") return mine.filter((e) => e.av <= cond.av + 1e-9).length >= cond.n;
@@ -138,12 +132,40 @@ function solve(inp, slot, cond, hi) {
     const b = s.ev.find((e) => !e.mark && !e.x && e.slot === cond.vs && e.n === cond.m);
     return !b || s.ev.indexOf(a) < s.ev.indexOf(b);
   };
+}
+
+// menor SPD (passo 0,01) de uma unidade que cumpre a condição; null se nem com `hi`. `stable` = continua valendo com +3 e +10 SPD.
+function solve(inp, slot, cond, hi) {
+  hi = hi || 500;
+  const ok = okFn(inp, slot, cond);
   let v1 = null; for (let v = 1; v <= hi; v++) if (ok(v)) { v1 = v; break; }
   if (v1 === null) return null;
   let f = v1; if (v1 > 1) for (let c = Math.round((v1 - 1) * 100) + 1; c <= v1 * 100; c++) if (ok(c / 100)) { f = c / 100; break; }
   return { spd: f, stable: ok(Math.min(hi, f + 3)) && ok(Math.min(hi, f + 10)) };
 }
 
-const api = { simulate, solve };
+// TODAS as faixas de SPD que cumprem a condição, com bordas exatas (0,01). Varre de `step` em `step` SPD (padrão 0,5) e refina cada
+// borda por bisseção. Faixa mais estreita que `step` pode passar despercebida. Devolve null se nenhuma SPD até `hi` cumpre.
+//   → { ranges: [[de, até], …], min, open (a última faixa vai até `hi`: mais SPD nunca atrapalha), hi }
+function solveRanges(inp, slot, cond, o) {
+  o = o || {}; const lo = o.lo || 1, hi = o.hi || 500, step = o.step || 0.5, ok = okFn(inp, slot, cond);
+  const edge = (a, b, rising) => {   // a e b têm resultados opostos; acha a borda com precisão de 0,01
+    let l = Math.round(a * 100), h = Math.round(b * 100);
+    while (h - l > 1) { const m = (l + h) >> 1, r = ok(m / 100); if (rising ? r : !r) h = m; else l = m; }
+    return (rising ? h : l) / 100;
+  };
+  const xs = []; for (let v = lo; v < hi - 1e-9; v += step) xs.push(Math.round(v * 100) / 100); xs.push(hi);
+  const ranges = []; let start = null, prev = null, prevOk = false;
+  for (const v of xs) {
+    const r = ok(v);
+    if (r && !prevOk) start = prev === null ? v : edge(prev, v, true);
+    else if (!r && prevOk) { ranges.push([start, edge(prev, v, false)]); start = null; }
+    prev = v; prevOk = r;
+  }
+  if (prevOk) ranges.push([start, hi]);
+  return ranges.length ? { ranges, min: ranges[0][0], open: prevOk, hi } : null;
+}
+
+const api = { simulate, solve, solveRanges, check: okFn };
 if (typeof module !== "undefined") module.exports = api; else root.HSREngine = api;
 })(typeof window !== "undefined" ? window : globalThis);

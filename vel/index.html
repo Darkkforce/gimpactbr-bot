@@ -51,6 +51,8 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
     <div><label for="modo">Modo</label><select id="modo"><option value="moc">Memory of Chaos</option><option value="pf">Pure Fiction</option><option value="aa">Anomaly Arbitration</option><option value="as">Apocalyptic Shadow</option><option value="rin">🔧 Tuning Rin × Sparkle</option></select></div>
     <div><label for="ciclos" id="clab">Ciclos</label><input id="ciclos" type="number" inputmode="numeric" min="0" placeholder="1º"></div>
   </div>
+  <label for="tie">Empate de AV (duas unidades no mesmo AV)</label>
+  <select id="tie"><option value="list">Aliados primeiro — ordem da lista (padrão)</option><option value="enemyFirst">Inimigos primeiro — pior caso</option></select>
 </div>
 
 <div class="card">
@@ -90,61 +92,35 @@ tr.a0 td:nth-child(2){color:#16a34a;font-weight:600}tr.a1 td:nth-child(2){color:
 <div class="row" style="margin-top:6px"><input id="imp" placeholder="Cole aqui um código ou link para importar" autocomplete="off" autocapitalize="off"><button class="add" id="impb" type="button">Importar</button></div>
 <div class="row" style="margin-top:6px"><select id="sv" style="flex:1"></select><button class="add" id="svl" type="button">Carregar</button><button class="add" id="svs" type="button">💾 Salvar</button><button class="add" id="svd" type="button">🗑</button></div>
 
+<script src="model.js"></script>
+<script src="mechanics.js"></script>
 <script src="engine.js"></script>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-// ---- mesmas regras do /vel do bot (miscCommands.js) ----
-const MODES = {
-  moc: { label: "Memory of Chaos", first: 150, ideal: 5, idealLabel: "5 ciclos — ideal por time" },
-  pf:  { label: "Pure Fiction", first: 150, ideal: 4, idealLabel: "4 ciclos — todo o AV de Pure Fiction" },
-  aa:  { label: "Anomaly Arbitration", first: 300, ideal: 3, idealLabel: "3 ciclos — o ideal é fechar em até 2 ciclos além do 0" },
-  // Apocalyptic Shadow não usa ciclos: conta o AV que você leva pra matar o boss. O campo "ciclos" vira "AV limite" (você informa).
-  as:  { label: "Apocalyptic Shadow", first: 0, ideal: null, idealLabel: "" },
-};
-const AS_SIM_AV = 300; // só o alcance da simulação quando nenhum AV limite foi informado (não é um número oficial)
-const PRE = { vonwacq: 40, eagle: 25, ddd1: 16, ddd2: 18, ddd3: 20, ddd4: 22, ddd5: 24 };
-const START = { vonwacq: 40, gmoj: 40 }; // avanços de início de luta (gmoj = God's Moment of Joy)
-const RE = /^(\d+)?(vonwacq|eagle|ddd[1-5])$/i, MAXF = 100;
-const atom = (p) => { const m = p.match(/^(vonwacq|eagle|ddd[1-5])$/i); if (m) return PRE[m[1].toLowerCase()]; const n = Number(p); return isNaN(n) ? null : n; };
-function tok(t) {
-  if (t.includes("+")) return [t.split("+").reduce((a, p) => a + (atom(p) ?? 0), 0)];
-  const m = t.match(RE);
-  if (m) return Array(m[1] ? Math.min(parseInt(m[1], 10), MAXF + 1) : 1).fill(PRE[m[2].toLowerCase()]);
-  const n = Number(t); return isNaN(n) ? [] : [n];
-}
-const vonCount = (ts) => ts.reduce((a, t) => a + t.split("+").reduce((b, p) => { const m = p.match(RE); return b + (m && m[2].toLowerCase() === "vonwacq" ? (m[1] ? parseInt(m[1], 10) : 1) : 0); }, 0), 0);
+// regras puras (modos, parsing de avanços, ações garantidas) ficam em model.js — aqui só se lê e se desenha a tela
+const { MODES, AS_SIM_AV, PRE, START, MAXF, atom, tok, vonCount, advOf } = HSRModel;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const $ = (id) => document.getElementById(id);
 const LBL = {}; // rótulo por ação: "slot:n" -> B / S / U
 const focusName = () => $("nome").value.trim() || "Você";
 
+// ---- API para os módulos (kits.js, need.js, viz.js…) ----
+// Módulos NÃO sobrescrevem funções globais nem procuram elementos por seletor: usam isto.
+//   HSRApp.on("render", (ctx) => …)  ctx = { r, inp, sim } depois de cada simulação bem-sucedida; ctx = null quando há erro na entrada
+//   HSRApp.on("snap", (o) => …)      o módulo acrescenta ao objeto salvo (links, códigos, setups salvos) os campos dele
+//   HSRApp.on("restore", (o) => …)   o módulo lê de volta os seus campos (roda depois de a tela principal ser restaurada)
+//   HSRApp.input() monta a entrada do motor a partir da tela · HSRApp.names() nomes dos aliados · HSRApp.rerender() · HSRApp.snap()/restore(o) salvar/voltar o cenário
+//   HSRApp.card é o card da simulação: módulos colocam os seus cards antes/depois dele
+window.HSRApp = (() => {
+  const L = { render: [], snap: [], restore: [] };
+  return { version: 1, card: $("sim").closest(".card"), on: (ev, fn) => { L[ev].push(fn); }, emit: (ev, a) => L[ev].forEach((f) => f(a)),
+    input: () => buildInput(), names: () => unitNames(), rerender: () => render(), snap: () => snap(), restore: (o) => restore(o) };
+})();
+
 function compute() {
-  const M = MODES[$("modo").value], spd = Number($("spd").value);
-  const isAS = $("modo").value === "as";
-  const hasC = $("ciclos").value.trim() !== "", cIn = hasC ? Number($("ciclos").value) : 1;
-  const RL = readRules(); if (RL.err) return { err: RL.err, rules: true }; const toks = [];
-  if (vonCount(toks) > 0) return { err: "Vonwacq é avanço de início de luta: use o campo “Avanço no início da luta”." };
-  const itoks = $("ini").value.trim().split(/[\s+]+/).filter(Boolean);
-  if (itoks.filter((t) => /^vonwacq$/i.test(t)).length > 1) return { err: "Vonwacq só pode estar equipado em 1 personagem." };
-  let S = 0;
-  for (const t of itoks) { const n = START[t.toLowerCase()] ?? Number(t); if (!Number.isFinite(n) || n < 0) return { err: `Avanço de início inválido: ${t}` }; S += n; }
-  S = Math.min(S, 100); // não dá pra agir antes de 0 AV
-  if (toks.length > 50) return { err: "Argumentos demais." };
-  const fw = RL.selfFw;
-  if (fw.length > MAXF) return { err: `Avanços demais (máx. ${MAXF}).` };
-  if (!Number.isFinite(spd) || spd <= 0 || !Number.isFinite(cIn) || cIn < 0) return { err: "Valores inválidos." };
-  const hasAV = isAS && hasC && cIn > 0;
-  const ciclos = cIn <= 1 ? 1 : Math.floor(cIn), base = isAS ? (hasAV ? cIn : AS_SIM_AV) : M.first + 100 * (ciclos - 1);
-  const pre = [0]; fw.forEach((f) => pre.push(pre[pre.length - 1] + f));
-  const sumF = (k) => pre[Math.min(k, pre.length - 1)];
-  const dist = (n) => Math.max(0, n * 10000 - 100 * (S + sumF(n - 1))); // início reduz só a 1ª ação; os avanços seguintes acumulam
-  const need = (n, b = base) => Math.max(1, Math.ceil(dist(n) / b));
-  let acts = 0; for (let n = 1; n <= 50; n++) { if (spd >= need(n)) acts = n; else break; }
-  let ideal = null;
-  if (!hasC && !isAS) { const ib = M.first + 100 * (M.ideal - 1); let a = 0; for (let n = 1; n <= 80; n++) { if (spd >= need(n, ib)) a = n; else break; } ideal = a; }
-  return { M, spd, ciclos, cIn, base, fw, sumF, S, RL, von: itoks.filter((t) => /^vonwacq$/i.test(t)).length, dist, need, acts, ideal, isAS, hasAV };
+  return HSRModel.compute({ mode: $("modo").value, spd: Number($("spd").value), ciclos: $("ciclos").value, ini: $("ini").value, RL: readRules() });
 }
 
 // unidades: linhas com nome + SPD (linha sem SPD é ignorada)
@@ -157,15 +133,6 @@ function mkRows(id, n, pre, defs, ext) {
     box.appendChild(d);
   }
   box.addEventListener("input", render);
-}
-// avanços de um aliado: mesmas regras do campo principal
-function advOf(ini, av) {
-  const it = ini.trim().split(/[\s+]+/).filter(Boolean), at = av.trim().split(/\s+/).filter(Boolean);
-  if (vonCount(at) > 0) return { err: "Vonwacq vai no campo “início”." };
-  let S = 0;
-  for (const t of it) { const n = START[t.toLowerCase()] ?? Number(t); if (!Number.isFinite(n) || n < 0) return { err: `avanço de início inválido: ${t}` }; S += n; }
-  const fw = at.flatMap(tok).slice(0, MAXF), pre = [0]; fw.forEach((f) => pre.push(pre[pre.length - 1] + f));
-  return { S: Math.min(S, 100), sumF: (k) => pre[Math.min(k, pre.length - 1)], von: it.filter((t) => /^vonwacq$/i.test(t)).length };
 }
 const readRows = (id, pre) => [...$(id).querySelectorAll(".u")].map((d, i) => {
   const [a, b, c, e] = d.querySelectorAll("input"), s = Number(String(b.value).replace(",", "."));
@@ -184,7 +151,7 @@ function buildInput(r0) {
   readRows("in", "Inimigo").forEach((u) => units.push({ name: u.name, spd: u.spd, k: 2, i: u.i, slot: 10 + u.i, S: 0 }));
   [...$("sm").querySelectorAll(".u")].forEach((d, i) => { const [a, b] = d.querySelectorAll("input"), ow = d.querySelector("select").value, v = Number(b.value); if (!(v > 0)) return; const o = ow === "" ? null : units.find((u) => u.slot === Number(ow)); if (ow !== "" && !o) return; units.push({ name: a.value.trim() || `Invocação ${i + 1}`, spd: o ? (o.spd * v) / 100 : v, k: 3, i, slot: 4 + i, S: 0, own: o ? o.slot : -1, pc: v }); });
   const RI = [...$("rules").querySelectorAll(".rl")]; r.RL.rules.forEach((ru) => { ru.ri = RI.indexOf(ru.el); });
-  return { r, units, rules: r.RL.rules, base: r.base, names: unitNames(), labels: LBL, kits: window.HSRKits ? HSRKits.read() : [], ults: window.HSRKits ? HSRKits.ults : {}, spdBuffs: window.HSRKits ? HSRKits.buffs() : [] };
+  return { r, units, rules: r.RL.rules, base: r.base, tieBreak: $("tie").value === "enemyFirst" ? "enemyFirst" : undefined, names: unitNames(), labels: LBL, kits: window.HSRKits ? HSRKits.read() : [], ults: window.HSRKits ? HSRKits.ults : {}, spdBuffs: window.HSRKits ? HSRKits.buffs() : [] };
 }
 
 function render() {
@@ -193,7 +160,7 @@ function render() {
   const r = compute();
   if (r.err) {
     if (r.rules) { $("rulesCard").classList.remove("off"); rulesAuto = true; }
-    $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>${r.rules ? `<div class="hint">Corrija na caixa “Avanços durante a luta”, acima.</div>` : ""}`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return;
+    HSRApp.emit("render", null); $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>${r.rules ? `<div class="hint">Corrija na caixa “Avanços durante a luta”, acima.</div>` : ""}`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return;
   }
   if (rulesAuto) { $("rulesCard").classList.add("off"); rulesAuto = false; }
   $("meRow").textContent = `${focusName()} — ${r.spd} SPD`;
@@ -215,7 +182,7 @@ function render() {
 
   // simulação por eventos: cada unidade agenda a próxima ação em T + 10000/SPD; as regras puxam o alvo (100·%/SPD de AV)
   const inp = buildInput(r);
-  if (inp.err) { $("sim").innerHTML = `<span class="err">❌ ${esc(inp.err)}</span>`; return; }
+  if (inp.err) { HSRApp.emit("render", null); $("sim").innerHTML = `<span class="err">❌ ${esc(inp.err)}</span>`; return; }
   const sim = HSREngine.simulate(inp), U = sim.units, ev = sim.ev, ign = sim.ign;
   const cyc = (av) => (r.isAS ? 0 : av <= r.M.first ? 0 : Math.ceil((av - r.M.first) / 100));
   const lk = (e) => (e.k === 0 ? 0 : e.i + 1) + ":" + e.n;
@@ -226,9 +193,10 @@ function render() {
     if (e.mark) { h += `<tr class="mk"><td colspan="3">${esc(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
     const c = cyc(e.av);
     if (c !== last) { h += `<tr class="cy"><td colspan="3">${r.isAS ? `Até ${r.base} AV${r.hasAV ? "" : " (alcance da simulação)"}` : `${c + 1}º ciclo · até ${r.M.first + 100 * c} AV`}</td></tr>`; last = c; }
-    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.gem !== undefined ? ` <span class="pt">💎${e.gem}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>${sim.hasUlt ? `<button class="lb ub" type="button" data-k="${lk(e)}" title="Ult da Sparkle neste turno: ⚡1 = depois da 1ª flecha · ⚡0 = antes de gastar SP" style="${HSRKits.ults[lk(e)] === undefined ? "opacity:.4" : ""}">⚡${HSRKits.ults[lk(e)] === undefined ? "" : HSRKits.ults[lk(e)]}</button>` : ""}` : ""}</td></tr>`;
+    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td>${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.tie ? ` <span class="pt" title="Empate de AV com ${esc(e.tie.join(", "))}: quem age primeiro foi decidido pela regra de empate acima">⚖ empate</span>` : ""}${e.sp !== undefined ? ` <span class="${e.short ? "err" : "pt"}">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : ""}${e.gem !== undefined ? ` <span class="pt">💎${e.gem}</span>` : ""}${e.k < 2 && !e.x ? ` <button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button><button class="lb" type="button" data-k="${lk(e)}" title="rótulo: básico / skill / ult">${LBL[lk(e)] || "·"}</button>${sim.hasUlt ? `<button class="lb ub" type="button" data-k="${lk(e)}" title="Ult da Sparkle neste turno: ⚡1 = depois da 1ª flecha · ⚡0 = antes de gastar SP" style="${HSRKits.ults[lk(e)] === undefined ? "opacity:.4" : ""}">⚡${HSRKits.ults[lk(e)] === undefined ? "" : HSRKits.ults[lk(e)]}</button>` : ""}` : ""}</td></tr>`;
   });
-  $("sim").innerHTML = h + `</table>` + tlHtml + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação; os kits mudam esses valores). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.${sim.hasGem ? " 💎 = Gem Energy da Rin." : ""}</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div><div class="hint" style="margin-top:4px">🏃 SPD em batalha (início): ${esc(sim.spdStart.map((u) => `${u.name} ${Math.round(u.spd * 100) / 100}`).join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
+  $("sim").innerHTML = h + `</table>` + tlHtml + (sim.truncated ? `<div class="warn">⚠️ A simulação parou no limite de segurança (250 ações) e ainda havia ações dentro do AV pedido: a tabela está incompleta. Reduza o AV/ciclos ou desligue as ações extras.</div>` : "") + (ev.some((e) => e.tie) ? `<div class="hint" style="margin-top:4px">⚖ Empate de AV: duas unidades no mesmo AV. Quem agiu primeiro vem da regra “Empate de AV” no topo — troque para “Inimigos primeiro” para ver o pior caso.</div>` : "") + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Rótulo B +1 · S −1 · U 0 (botão · ao lado da ação; os kits mudam esses valores). Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.${sim.hasGem ? " 💎 = Gem Energy da Rin." : ""}</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div><div class="hint" style="margin-top:4px">🏃 SPD em batalha (início): ${esc(sim.spdStart.map((u) => `${u.name} ${Math.round(u.spd * 100) / 100}`).join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
+  HSRApp.emit("render", { r, inp, sim });
 }
 
 // ---- inimigos vindos de uma wiki (opcional): enemies.json ao lado deste arquivo ----
@@ -266,32 +234,10 @@ ar.onclick = () => { addRule(); render(); }; crow[2].appendChild(ar);
 // ---- regras de avanço: "quando [quem] agir (na ação nº) → avança [quem] em [valor]" ----
 // slots: 0 = Você, 1..3 = aliados (pela posição do campo)
 let lastV = null, selKey = "";
-function readRules() {
-  const out = { rules: [], selfFw: [], other: false, err: null };
-  const fwArr = Array(MAXF).fill(0);
-  for (const d of $("rules").querySelectorAll(".rl")) {
-    const g = (c) => d.querySelector("." + c), qa = g("q"), nn = g("n"), tt = g("t"), vv = g("v"), vtxt = vv.value.trim();
-    if (!vtxt) continue;
-    if (/vonwacq/i.test(vtxt)) return { err: "Vonwacq é avanço de início de luta: use o campo “início”." };
-    let pct = 0, extra = 0, spDelta = 0; const spdm = [];
-    for (const t of vtxt.split(/[\s+]+/).filter(Boolean)) { const m = t.match(/^extra(\d+)?$/i); if (m) { extra += m[1] ? Number(m[1]) : 1; continue; } const pm = t.match(/^sp(-?\d+)$/i); if (pm) { spDelta += Number(pm[1]); continue; } const sm = t.match(/^spd(-?\d+(?:\.\d+)?)(?:x(\d+))?$/i); if (sm) { spdm.push({ p: Number(sm[1]), n: sm[2] ? Number(sm[2]) : 0 }); continue; } const x = atom(t); if (x === null) return { err: `Avanço inválido: ${t}` }; pct += x; }
-    const og = g("o").value === "=" ? qa.value : g("o").value;
-    if (/eagle/i.test(vtxt) && (tt.value === "team" || (og !== "av" && og !== tt.value))) return { err: "Eagle só avança quem o usa: origem e alvo precisam ser o mesmo personagem." };
-    const T = tt.value === "team" ? -3 : Number(tt.value), O = g("o").value === "=" ? -1 : Number(g("o").value), W = g("w").value;
-    const ntxt = nn.value.trim(); let ns = null;
-    if (qa.value === "av") {
-      const avs = ntxt.split(/[\s,;]+/).filter(Boolean).map(Number);
-      if (!avs.length || avs.some((x) => !Number.isFinite(x) || x < 0)) return { err: "Informe o(s) AV da regra “No AV…” (ex.: 62.5 ou 62.5, 130)." };
-      out.rules.push({ a: -2, o: O, t: T, avs, pct, extra, sp: spDelta, spd: spdm, w: W, el: d }); out.other = true; continue;
-    }
-    if (ntxt && !/^(todas?|\*)$/i.test(ntxt)) { ns = new Set(); for (const p of ntxt.split(/[\s,]+/).filter(Boolean)) { const k = Number(p); if (!Number.isInteger(k) || k < 1) return { err: `Ação inválida: ${p}` }; ns.add(k); } }
-    const a = Number(qa.value);
-    out.rules.push({ a, o: O, t: T, ns, pct, extra, sp: spDelta, spd: spdm, w: W, el: d });
-    if (a === 0 && (T === 0 || T === -3)) { for (let k = 1; k <= MAXF; k++) if (!ns || ns.has(k)) fwArr[k - 1] += pct; }
-    if (!(a === 0 && T === 0) || spdm.length) out.other = true;
-  }
-  let len = MAXF; while (len > 0 && fwArr[len - 1] === 0) len--;
-  out.selfFw = fwArr.slice(0, len);
+function readRules() {   // lê as linhas da tela; a interpretação é do model.js. Cada regra volta com `el` (a linha na tela), como antes
+  const els = [...$("rules").querySelectorAll(".rl")], g = (d, c) => d.querySelector("." + c).value;
+  const out = HSRModel.buildRules(els.map((d) => ({ q: g(d, "q"), n: g(d, "n"), o: g(d, "o"), t: g(d, "t"), w: g(d, "w"), v: g(d, "v") })));
+  if (out.rules) out.rules.forEach((ru) => { ru.el = els[ru.row]; delete ru.row; });
   return out;
 }
 function refreshSel(force) {
@@ -313,12 +259,18 @@ $("rules").addEventListener("input", render);
 $("rules").addEventListener("click", (e) => { const b = e.target.closest(".rm"); if (!b) return; b.closest(".rl").remove(); if (!$("rules").children.length) addRule(); render(); });
 // copiar link: guarda o setup inteiro (modo, foco, aliados, inimigos, regras) no endereço
 function snap() {
+  const o = snapBase(); HSRApp.emit("snap", o); return o;
+}
+function snapBase() {
   const rows = (id) => [...$(id).querySelectorAll(".u")].map((d) => [...d.querySelectorAll("input")].map((i) => i.value));
-  return { m: $("modo").value, c: $("ciclos").value, n: $("nome").value, s: $("spd").value, i: $("ini").value, a: rows("al"), e: rows("in"), r: [...$("rules").querySelectorAll(".rl")].map((d) => ["q", "n", "o", "t", "w", "v"].map((c) => d.querySelector("." + c).value)), z: [...$("sm").querySelectorAll(".u")].map((d) => [...d.querySelectorAll("input,select")].map((i) => i.value)), l: LBL };
+  return { m: $("modo").value, c: $("ciclos").value, n: $("nome").value, s: $("spd").value, i: $("ini").value, a: rows("al"), e: rows("in"), r: [...$("rules").querySelectorAll(".rl")].map((d) => ["q", "n", "o", "t", "w", "v"].map((c) => d.querySelector("." + c).value)), z: [...$("sm").querySelectorAll(".u")].map((d) => [...d.querySelectorAll("input,select")].map((i) => i.value)), l: LBL, t: $("tie").value };
 }
 function restore(o) {
+  restoreBase(o); HSRApp.emit("restore", o);
+}
+function restoreBase(o) {
   if (o.m && MODES[o.m]) $("modo").value = o.m;
-  $("ciclos").value = o.c || ""; $("nome").value = o.n || ""; if (o.s) $("spd").value = o.s; $("ini").value = o.i || "";
+  $("ciclos").value = o.c || ""; $("tie").value = o.t === "enemyFirst" ? "enemyFirst" : "list"; $("nome").value = o.n || ""; if (o.s) $("spd").value = o.s; $("ini").value = o.i || "";
   const fill = (id, rs) => [...$(id).querySelectorAll(".u")].forEach((d, k) => [...d.querySelectorAll("input")].forEach((inp, j) => { inp.value = (rs && rs[k] && rs[k][j]) || ""; }));
   fill("al", o.a); fill("in", o.e);
   [...$("sm").querySelectorAll(".u")].forEach((d, k) => [...d.querySelectorAll("input,select")].forEach((inp, j) => { inp.value = (o.z && o.z[k] && o.z[k][j]) || ""; }));
@@ -401,7 +353,7 @@ $("sm").addEventListener("input", render); $("sm").addEventListener("change", re
   grp.forEach((ns, v) => { const d = addRule(); d.querySelector(".n").value = ns.join(","); d.querySelector(".v").value = String(v); });
   const X = q.get("x"); if (X) { try { restore(JSON.parse(decodeURIComponent(escape(atob(X))))); } catch (e) {} }
 })();
-["modo", "spd", "ciclos", "ini", "nome"].forEach((id) => $(id).addEventListener("input", render));
+["modo", "spd", "ciclos", "ini", "nome", "tie"].forEach((id) => $(id).addEventListener("input", render));
 function syncMode() { const as = $("modo").value === "as"; $("clab").textContent = as ? "AV limite" : "Ciclos"; $("ciclos").placeholder = as ? "AV" : "1º"; }
 $("modo").addEventListener("change", () => { const was = $("clab").textContent === "AV limite"; syncMode(); if (was !== ($("modo").value === "as")) $("ciclos").value = ""; fillDb(); render(); });
 $("vg").addEventListener("click", (e) => { if (tg && tg.openTelegramLink) { e.preventDefault(); tg.openTelegramLink("https://t.me/StarRailBR"); } });
@@ -416,8 +368,11 @@ fillS();
 syncMode();
 render();
 </script>
+<script src="kits.data.js"></script>
+<script src="kits.core.js"></script>
 <script src="kits.js"></script>
 <script src="need.js"></script>
+<script src="viz.js"></script>
 <script src="rin.js"></script>
 <script src="../extras.js"></script>
 </body>

@@ -1,0 +1,89 @@
+// vel/kits.core.js — lógica pura dos kits (sem tela): transforma uma entrada do catálogo (kits.data.js) no kit que o motor usa,
+// reconhece o personagem pelo nome e valida o catálogo. Funciona no Node (testes) e no navegador (<script>).
+(function (root) {
+const node = typeof module !== "undefined";
+const MECH = node ? require("./mechanics.js") : root.HSRMech;
+const KITS = node ? require("./kits.data.js") : root.HSRKitData;
+
+// ── reconhecer personagem pelo nome ────────────────────────────────────────────────────────────
+// Compara por PALAVRA inteira, sem acento e sem diferença de maiúsculas: "Rin Tohsaka" e "rin" batem em Rin; "Corinne" não.
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const words = (s) => norm(s).split(/[^\p{L}]+/u).filter(Boolean);
+function matchKit(name, kits) {
+  const w = words(name); if (!w.length) return undefined;
+  const K = kits || KITS;
+  return Object.keys(K).find((id) => (K[id].aliases || []).some((al) => {
+    const a = words(al); if (!a.length) return false;
+    for (let i = 0; i + a.length <= w.length; i++) if (a.every((x, j) => x === w[i + j])) return true;
+    return false;
+  }));
+}
+
+// ── kit pronto para o motor: eidolon e técnica aplicados ───────────────────────────────────────
+// Campos genéricos são copiados; cada mecânica registrada (mechanics.js) monta o seu campo a partir dos dados.
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+function resolve(id, eid, tech, spdMode, kits) {
+  const d = (kits || KITS)[id]; if (!d) throw new Error("kit desconhecido: " + id);
+  const k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0, B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
+  if (d.turnStart) k.turnStart = d.turnStart;
+  MECH.list.forEach((m) => { if (d[m.key]) k[m.key] = m.resolve ? m.resolve(d, { eid, tech }) : isObj(d[m.key]) ? { ...d[m.key] } : d[m.key]; });
+  if (d.spdBuff && spdMode !== "off") k.spdBuff = { ...d.spdBuff, mode: spdMode || "always" };
+  Object.keys(d.e || {}).filter((n) => Number(n) <= eid).forEach((n) => {
+    const p = d.e[n]; if (p.cap) k.cap += p.cap;
+    if (p.turnStart) k.turnStart = (k.turnStart || 0) + p.turnStart;
+    if (p.spdBuff && spdMode !== "off") k.spdBuff = { ...p.spdBuff, mode: spdMode || "always" };
+    for (const L of ["B", "S", "U"]) for (const f in p[L] || {}) k[L][f] = f === "sp" ? (k[L].sp || 0) + p[L][f] : p[L][f];
+    MECH.list.forEach((m) => { if (p[m.key] !== undefined && k[m.key] !== undefined) k[m.key] = isObj(p[m.key]) ? { ...k[m.key], ...p[m.key] } : p[m.key]; });   // ajuste de eidolon numa mecânica
+  });
+  return k;
+}
+
+// ── validação do catálogo ──────────────────────────────────────────────────────────────────────
+// Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
+// Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
+const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "B", "S", "U", "e", "spdBuff", "desc", "todo"]);
+const ACTION = { B: new Set(["sp", "atk"]), S: new Set(["sp", "atk", "multi", "e1", "enh"]), U: new Set(["sp", "atk", "ch"]) };
+const num = (v) => typeof v === "number" && Number.isFinite(v);
+function validate(kits) {
+  const errors = [], warnings = [], K = kits || KITS, mkeys = new Set(MECH.keys()), seen = {};
+  const bad = (id, msg) => errors.push(`${id}: ${msg}`), warn = (id, msg) => warnings.push(`${id}: ${msg}`);
+  const checkNums = (id, where, o, fields) => fields.forEach((f) => { if (o[f] !== undefined && !num(o[f])) bad(id, `${where}.${f} precisa ser número (veio ${JSON.stringify(o[f])})`); });
+  for (const id of Object.keys(K)) {
+    const d = K[id];
+    if (!/^[a-z0-9_]+$/.test(id)) bad(id, "id deve ter só minúsculas, números e _");
+    if (typeof d.name !== "string" || !d.name.trim()) bad(id, "falta name");
+    if (!Array.isArray(d.aliases) || !d.aliases.length || d.aliases.some((a) => typeof a !== "string" || !words(a).length)) bad(id, "aliases precisa ser uma lista de textos (ao menos 1)");
+    else d.aliases.forEach((a) => { const w = words(a).join(" "); if (seen[w] && seen[w] !== id) warn(id, `alias "${a}" também é de ${seen[w]} — o "Auto" escolhe o primeiro do catálogo`); seen[w] = seen[w] || id; });
+    for (const L of ["B", "S", "U"]) {
+      const a = d[L]; if (!isObj(a)) { bad(id, `falta ${L} (objeto { sp })`); continue; }
+      Object.keys(a).forEach((f) => { if (!ACTION[L].has(f)) warn(id, `campo desconhecido em ${L}: "${f}"`); });
+      checkNums(id, L, a, ["sp", "multi", "ch"]);
+      if (L === "S" && num(a.sp) && a.sp > 0) warn(id, "S.sp positivo (Skill costuma gastar SP: valor negativo)");
+      if (L === "S" && a.multi !== undefined && !(Number.isInteger(a.multi) && a.multi >= 1)) bad(id, "S.multi precisa ser inteiro ≥ 1");
+      if (a.e1) { if (!isObj(a.e1) || !num(a.e1.at) || !num(a.e1.sp)) bad(id, `${L}.e1 precisa ser { at, sp }`); }
+      if (a.enh) { if (!isObj(a.enh)) bad(id, "S.enh precisa ser objeto"); else { checkNums(id, "S.enh", a.enh, ["min", "gem", "to", "per"]); if (!mkeys.has("gem") || !d.gem) warn(id, "S.enh sem mecânica gem: vale só a condição de SP (min)"); } }
+    }
+    checkNums(id, "kit", d, ["cap", "techStart", "turnStart", "techCharges"]);
+    Object.keys(d).forEach((f) => { if (!GENERIC.has(f) && !mkeys.has(f)) warn(id, `campo desconhecido: "${f}" (typo? mecânicas existentes: ${[...mkeys].join(", ")})`); });
+    if (d.spdBuff) { if (!isObj(d.spdBuff) || !num(d.spdBuff.base) || !num(d.spdBuff.pct)) bad(id, "spdBuff precisa de base e pct numéricos"); else if (d.spdBuff.turns !== undefined && !num(d.spdBuff.turns)) bad(id, "spdBuff.turns precisa ser número"); }
+    if (d.fu) { if (!isObj(d.fu) || !["c0", "max", "sp"].every((f) => num(d.fu[f]))) bad(id, "fu precisa de { c0, max, sp } numéricos"); }
+    if (d.bank !== undefined && !(num(d.bank) && d.bank > 0)) bad(id, "bank precisa ser número > 0");
+    if (d.gem) { if (!isObj(d.gem) || !["start", "techStart", "ult"].every((f) => num(d.gem[f]))) bad(id, "gem precisa de { start, techStart, ult } numéricos"); }
+    if (d.joint) { if (!isObj(d.joint) || !["sp", "atMost", "uses"].every((f) => num(d.joint[f])) || typeof d.joint.by !== "string") bad(id, "joint precisa de { by, sp, atMost, uses }"); else if (!K[d.joint.by]) bad(id, `joint.by "${d.joint.by}" não existe no catálogo`); }
+    if (d.e !== undefined) {
+      if (!isObj(d.e)) bad(id, "e precisa ser objeto { eidolon: ajuste }");
+      else Object.keys(d.e).forEach((n) => {
+        const p = d.e[n]; if (!/^[1-6]$/.test(n)) bad(id, `e.${n}: eidolon deve ser 1 a 6`);
+        if (!isObj(p)) { bad(id, `e.${n} precisa ser objeto`); return; }
+        Object.keys(p).forEach((f) => { if (!["cap", "turnStart", "spdBuff", "B", "S", "U"].includes(f) && !mkeys.has(f)) warn(id, `e.${n}: campo desconhecido "${f}"`); });
+        checkNums(id, `e.${n}`, p, ["cap", "turnStart"]);
+      });
+    }
+    if (d.desc !== undefined && typeof d.desc !== "string") bad(id, "desc precisa ser texto");
+  }
+  return { errors, warnings };
+}
+
+const api = { KITS, resolve, matchKit, validate, words };
+if (node) module.exports = api; else root.HSRKitsCore = api;
+})(typeof window !== "undefined" ? window : globalThis);

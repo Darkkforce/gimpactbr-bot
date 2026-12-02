@@ -1,8 +1,8 @@
 // vel/need.js — SPD necessária de qualquer unidade (usa o cenário da tela + HSREngine.solve)
 (function () {
 const $ = (id) => document.getElementById(id);
-const anchor = $("sim") && $("sim").closest(".card");
-if (!anchor || !window.HSREngine || typeof buildInput !== "function") return;
+const App = window.HSRApp, anchor = App && App.card;
+if (!anchor || !window.HSREngine) return;
 
 const card = document.createElement("div"); card.className = "card";
 card.innerHTML = `<h2 style="margin-top:0">🎚️ SPD necessária (qualquer unidade)</h2>
@@ -25,7 +25,7 @@ anchor.after(card);
 
 const icon = (u) => (u.k === 2 ? "👾 " : u.k === 3 ? "🔹 " : "");
 function fill() {   // atualiza as listas de unidades a partir do cenário atual
-  const inp = buildInput();
+  const inp = App.input();
   if (inp.err) { $("nd_out").innerHTML = `<span class="err">❌ ${inp.err}</span>`; return null; }
   for (const id of ["nd_u", "nd_v"]) {
     const sel = $(id), cur = sel.value;
@@ -53,12 +53,13 @@ $("nd_go").onclick = () => {
     const v = inp.units.find((x) => x.slot === cond.vs);
     txt = `a ${cond.k}ª ação acontecer antes da ${cond.m}ª de ${v.name}`;
   }
-  const res = HSREngine.solve(inp, slot, cond), cur = Math.round(u.spd * 100) / 100;
-  $("nd_out").innerHTML = !res
-    ? `<div class="warn">Nem com 500 SPD ${u.name} cumpre: ${txt}. Confira se a condição acontece dentro do limite de AV da simulação.</div>`
-    : `<div class="big">🎯 ${u.name} ≥ ${res.spd.toFixed(2)} SPD</div>
-       <div class="hint">Condição: ${txt} · atual ${cur} SPD · ${res.spd > cur ? "faltam +" + (res.spd - cur).toFixed(2) : "já cumpre (sobram " + (cur - res.spd).toFixed(2) + ")"}</div>` +
-      (res.stable ? "" : `<div class="warn">⚠️ Com ainda mais SPD a condição deixa de valer em algum ponto (regras que dependem da ordem). Confira no simulador.</div>`);
+  const res = HSREngine.solveRanges(inp, slot, cond), cur = Math.round(u.spd * 100) / 100, f2 = (x) => x.toFixed(2);
+  if (!res) { $("nd_out").innerHTML = `<div class="warn">Nem com 500 SPD ${u.name} cumpre: ${txt}. Confira se a condição acontece dentro do limite de AV da simulação.</div>`; return; }
+  const inside = res.ranges.find(([a, b]) => cur >= a && cur <= b), simple = res.open && res.ranges.length === 1;   // simple: mais SPD nunca atrapalha
+  const fmt = ([a, b], i) => `<b>${f2(a)}</b> – ${res.open && i === res.ranges.length - 1 ? "mais" : `<b>${f2(b)}</b>`}`;
+  $("nd_out").innerHTML = `<div class="big">🎯 ${u.name} ≥ ${f2(res.min)} SPD</div>
+    <div class="hint">Condição: ${txt} · atual ${cur} SPD · ${res.min > cur ? "faltam +" + (res.min - cur).toFixed(2) : inside || simple ? "já cumpre (sobram " + (cur - res.min).toFixed(2) + ")" : "ESTÁ fora das faixas abaixo"}</div>` +
+    (simple ? "" : `<div class="warn">⚠️ Mais SPD nem sempre ajuda (regras que dependem da ordem). Faixas de SPD que cumprem a condição:<br>${res.ranges.map((r, i) => `${r === inside ? "▶ " : "• "}${fmt(r, i)}`).join("<br>")}<br><span class="hint">Busca de 0,5 em 0,5 SPD com bordas exatas (0,01); uma faixa mais estreita que 0,5 pode não aparecer.</span></div>`);
 };
 fill();
 })();
