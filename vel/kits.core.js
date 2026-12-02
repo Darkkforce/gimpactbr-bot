@@ -43,7 +43,7 @@ function resolve(id, eid, tech, spdMode, kits) {
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
 const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "B", "S", "U", "e", "spdBuff", "energy", "desc", "todo"]);
-const ACTION = { B: new Set(["sp", "atk"]), S: new Set(["sp", "atk", "multi", "e1", "enh"]), U: new Set(["sp", "atk", "ch", "extra"]) };
+const ACTION = { B: new Set(["sp", "atk", "tg"]), S: new Set(["sp", "atk", "tg", "multi", "e1", "enh"]), U: new Set(["sp", "atk", "tg", "ch", "extra"]) }, TG = new Set(["st", "blast", "aoe"]);
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
   const errors = [], warnings = [], K = kits || KITS, mkeys = new Set(MECH.keys()), seen = {};
@@ -59,6 +59,7 @@ function validate(kits) {
       const a = d[L]; if (!isObj(a)) { bad(id, `falta ${L} (objeto { sp })`); continue; }
       Object.keys(a).forEach((f) => { if (!ACTION[L].has(f)) warn(id, `campo desconhecido em ${L}: "${f}"`); });
       checkNums(id, L, a, ["sp", "multi", "ch", "extra"]);
+      if (a.tg !== undefined && !TG.has(a.tg)) bad(id, `${L}.tg precisa ser "st", "blast" ou "aoe"`);
       if (L === "S" && num(a.sp) && a.sp > 0) warn(id, "S.sp positivo (Skill costuma gastar SP: valor negativo)");
       if (L === "S" && a.multi !== undefined && !(Number.isInteger(a.multi) && a.multi >= 1)) bad(id, "S.multi precisa ser inteiro ≥ 1");
       if (a.e1) { if (!isObj(a.e1) || !num(a.e1.at) || !num(a.e1.sp)) bad(id, `${L}.e1 precisa ser { at, sp }`); }
@@ -76,6 +77,8 @@ function validate(kits) {
     }
     if (d.spdBuff) { if (!isObj(d.spdBuff) || !num(d.spdBuff.base) || !num(d.spdBuff.pct)) bad(id, "spdBuff precisa de base e pct numéricos"); else if (d.spdBuff.turns !== undefined && !num(d.spdBuff.turns)) bad(id, "spdBuff.turns precisa ser número"); }
     if (d.fu) { if (!isObj(d.fu) || !["c0", "max", "sp"].every((f) => num(d.fu[f]))) bad(id, "fu precisa de { c0, max, sp } numéricos"); }
+    if (d.fua) { if (!isObj(d.fua) || !num(d.fua.en) || (d.fua.self !== undefined && typeof d.fua.self !== "boolean")) bad(id, "fua precisa de { en } numérico (self opcional, true/false)"); }
+    [["fu", d.fu], ["fua", d.fua], ["joint", d.joint], ["S.enh", d.S && d.S.enh]].forEach(([w, o]) => { if (isObj(o) && o.tg !== undefined && !TG.has(o.tg)) bad(id, `${w}.tg precisa ser "st", "blast" ou "aoe"`); });
     if (d.bank !== undefined && !(num(d.bank) && d.bank > 0)) bad(id, "bank precisa ser número > 0");
     if (d.gem) { if (!isObj(d.gem) || !["start", "techStart", "ult"].every((f) => num(d.gem[f]))) bad(id, "gem precisa de { start, techStart, ult } numéricos"); }
     if (d.joint) { if (!isObj(d.joint) || !["sp", "atMost", "uses"].every((f) => num(d.joint[f])) || typeof d.joint.by !== "string") bad(id, "joint precisa de { by, sp, atMost, uses }"); else if (!K[d.joint.by]) bad(id, `joint.by "${d.joint.by}" não existe no catálogo`); }

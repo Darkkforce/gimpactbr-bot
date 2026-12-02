@@ -49,13 +49,13 @@ const sps = (s, w) => s.ev.filter((x) => !x.mark && !x.x && x.who === w).map((x)
 let r2 = simulate(kin({ "1:1": "B" }, KS3(1)));
 assert.strictEqual(r2.spMax, 11); assert.strictEqual(r2.spStart, 3);
 assert.strictEqual(simulate(kin({ "1:1": "B" }, [{ slot: 0, kit: kit("sparkle", 0, true) }])).spStart, 6);
-// Archer S5 com E1: S1 (3→1, ataque conjunto +4 → 5), S2 → 3, S3 → 1 (+2 do E1 → 3), S4 → 1, S5 sem SP (⚠)
+// Archer S5 com E1: S1 (3→1, ataque conjunto +4 → 5, o conjunto ativa o ataque extra do Archer +1 → 6), S2 → 4, S3 → 2 (+2 do E1 → 4), S4 → 2, S5 → 0 (sem ⚠)
 r2 = simulate(kin({ "1:1": "S5" }, KS3(1)));
-assert.deepStrictEqual([sps(r2, "Archer")[0], act(r2, "Archer")[0].short], [1, true]);
+assert.deepStrictEqual([sps(r2, "Archer")[0], act(r2, "Archer")[0].short], [0, undefined]);
 assert(r2.ev.some((x) => x.mark && /ataque conjunto/.test(x.text)));
 // sem E1 o 3º uso não devolve SP: 5 → 3 → 1 → (S4: 1 < 2 ⚠) termina em 1 também, mas o E1 muda o caminho:
 const noE1 = simulate(kin({ "1:1": "S3" }, KS3(0))), withE1 = simulate(kin({ "1:1": "S3" }, KS3(1)));
-assert.deepStrictEqual([sps(noE1, "Archer")[0], sps(withE1, "Archer")[0]], [1, 3]);   // 3→1(+4=5)→3→1  ·  com E1: …→1+2 = 3
+assert.deepStrictEqual([sps(noE1, "Archer")[0], sps(withE1, "Archer")[0]], [2, 4]);   // 3→1(+4=5, +1 do ataque extra = 6)→4→2  ·  com E1: …→2+2 = 4
 // ataque extra: Rin ataca → Archer gasta 1 Carga e dá +1 SP (começa com 1 Carga)
 r2 = simulate(kin({ "2:1": "B", "2:2": "B" }, KS3(0)));
 assert.deepStrictEqual(sps(r2, "Rin").slice(0, 2), [5, 6]);
@@ -83,20 +83,20 @@ assert(cap10.ev.filter((x) => x.mark).every((x) => !/total (1[1-9]|[2-9]\d)\)/.t
 // ---------- Ult da Sparkle dentro do turno do Archer (⚡) ----------
 const U4 = (ults, o) => simulate(kin({ "1:1": "S4" }, KS3(0), { ults, ...o }));
 const archer1 = (s) => act(s, "Archer")[0];
-let u = U4({});                                   // sem Ult: 3→1, ataque conjunto +4 → 5, 3, 1, e o 4º uso falta SP
-assert.deepStrictEqual([archer1(u).sp, !!archer1(u).short, u.hasUlt], [1, true, true]);
-u = U4({ "1:1": 1 });                             // Ult depois da 1ª flecha: …→ 5, Ult +6 = 11, depois 9, 7, 5 (nenhum uso falta SP)
-assert.deepStrictEqual([archer1(u).sp, !!archer1(u).short], [5, false]);
+let u = U4({});                                   // sem Ult: 3→1, ataque conjunto +4 → 5, ataque extra do Archer +1 → 6, depois 4, 2, 0 (nenhum uso falta SP)
+assert.deepStrictEqual([archer1(u).sp, !!archer1(u).short, u.hasUlt], [0, false, true]);
+u = U4({ "1:1": 1 });                             // Ult depois da 1ª flecha: …→ 5, ataque extra +1 = 6, Ult +6 = 12 (limite 11: guarda 1), depois 9, 7, 5; no fim do turno o guardado volta: 6
+assert.deepStrictEqual([archer1(u).sp, !!archer1(u).short], [6, false]);
 assert(u.ev.some((x) => x.mark && /Ult \+6 SP \(depois da 1ª flecha\)/.test(x.text)));
 u = U4({ "1:1": 1 }, { sp: { start: 8, max: 5 } });   // 8→6, Ult 6+6 = 12 (limite 11): guarda 1; 9, 7, 5; no fim do turno o guardado volta: 6
 assert.strictEqual(archer1(u).sp, 6);
 assert(u.ev.some((x) => x.mark && /excesso de 1 SP guardado/.test(x.text)) && u.ev.some((x) => x.mark && /devolve \+1/.test(x.text)));
-u = U4({ "1:1": 0 }, { sp: { start: 8, max: 5 } });   // Ult antes de gastar: 14 → 11 (guarda 3); 9, 7, 5, 3 → ataque conjunto +4 = 7; fim do turno +3 = 10
-assert.strictEqual(archer1(u).sp, 10);
-u = simulate(kin({ "1:1": "S2" }, KS3(0), { ults: { "1:1": 3 } }));   // Ult marcada para depois da 3ª flecha, mas o turno só teve 2: entra no fim (3→1+4=5, 3, Ult → 9)
-assert.strictEqual(archer1(u).sp, 9); assert(u.ev.some((x) => x.mark && /no fim das ações do turno/.test(x.text)));
+u = U4({ "1:1": 0 }, { sp: { start: 8, max: 5 } });   // Ult antes de gastar: 14 → 11 (guarda 3); 9, 7, 5, 3 → ataque conjunto +4 = 7, ataque extra +1 = 8; fim do turno +3 = 11
+assert.strictEqual(archer1(u).sp, 11);
+u = simulate(kin({ "1:1": "S2" }, KS3(0), { ults: { "1:1": 3 } }));   // Ult marcada para depois da 3ª flecha, mas o turno só teve 2: entra no fim (3→1+4=5, +1 do ataque extra = 6, 4, Ult → 10)
+assert.strictEqual(archer1(u).sp, 10); assert(u.ev.some((x) => x.mark && /no fim das ações do turno/.test(x.text)));
 const noSp = simulate(kin({ "1:1": "S4" }, [{ slot: 1, kit: kit("archer") }, { slot: 2, kit: kit("rin") }], { ults: { "1:1": 1 } }));   // sem Sparkle no time o ⚡ não faz nada
-assert.deepStrictEqual([noSp.hasUlt, archer1(noSp).sp, noSp.ev.some((x) => x.mark && /Ult/.test(x.text))], [false, 1, false]);
+assert.deepStrictEqual([noSp.hasUlt, archer1(noSp).sp, noSp.ev.some((x) => x.mark && /Ult/.test(x.text))], [false, 0, false]);
 // ---------- buffs de SPD (kit e manuais) ----------
 const near = (x, y, m) => assert(Math.abs(x - y) < 0.01, `${m}: ${x} ≠ ${y}`);
 const SU = [{ name: "A", spd: 100, k: 0, i: 0, slot: 0, S: 0 }, { name: "E", spd: 1, k: 2, i: 0, slot: 10, S: 0 }];
@@ -166,34 +166,72 @@ const KE = (e6) => [{ slot: 0, kit: kit("sparkle") }, { slot: 1, kit: kit("arche
 const ens = (s, w) => s.ev.filter((x) => !x.mark && !x.x && x.who === w).map((x) => x.en);
 const marks = (s, re) => s.ev.filter((x) => x.mark && re.test(x.text)).length;
 const ult2 = { "1:1": [{ slot: 2, at: 0 }] };                                       // Rin usa a Ult no 1º turno do Archer, antes dele gastar SP
-let q = simulate(kin({}, KE(), { ultList: ult2 }));                                  // sem Energia ligada: a Ult sai sem checar nada (Gem: 20 + 1 SP + 12)
-assert.strictEqual(gems(q)[0], 33); assert.strictEqual(marks(q, /Energia/), 0); assert.strictEqual(ens(q, "Rin")[0], undefined);
-q = simulate(kin({}, KE(), { ultList: ult2, energy: { cfg: { 2: { start: 160 } } } }));   // com Energia cheia: gasta 160, ganha 5
-assert.strictEqual(gems(q)[0], 33); assert.strictEqual(marks(q, /Rin: Ult \(antes dos gastos do turno\) · Energia 160 → 5/), 1); assert.strictEqual(marks(q, /sem Energia/), 0);
+let q = simulate(kin({}, KE(), { ultList: ult2 }));                                  // sem Energia ligada: a Ult sai sem checar nada (Gem: 20 + 1 SP + 12 + 1 do SP do ataque extra do Archer, ativado pela Ult da Rin)
+assert.strictEqual(gems(q)[0], 34); assert.strictEqual(marks(q, /Energia/), 0); assert.strictEqual(ens(q, "Rin")[0], undefined);
+q = simulate(kin({}, KE(), { ultList: ult2, energy: { startPct: 0, cfg: { 2: { start: 160 } } } }));   // com Energia cheia: gasta 160, ganha 5
+assert.strictEqual(gems(q)[0], 34); assert.strictEqual(marks(q, /Rin: Ult \(antes dos gastos do turno\) · Energia 160 → 5/), 1); assert.strictEqual(marks(q, /sem Energia/), 0);
 assert.strictEqual(ens(q, "Rin")[0], 5 + 0);                                          // Rin ainda não agiu: a linha dela mostra o que sobrou
-q = simulate(kin({}, KE(), { ultList: ult2, energy: { cfg: { 2: { start: 100 } } } }));   // Energia faltando: avisa, mas a Ult sai (para comparar cenários)
+q = simulate(kin({}, KE(), { ultList: ult2, energy: { startPct: 0, cfg: { 2: { start: 100 } } } }));   // Energia faltando: avisa, mas a Ult sai (para comparar cenários)
 assert.strictEqual(marks(q, /Ult sem Energia suficiente \(100\/160\)/), 1);
 // ganho por ação: Archer Skill (30) · Básico da Rin (20) · limite no máximo · ERR multiplica
-q = simulate(kin({ "1:1": "S", "2:1": "B" }, KE(), { energy: { cfg: { 2: { start: 150 } } } }));
-assert.deepStrictEqual([ens(q, "Archer")[0], ens(q, "Rin")[0]], [30, 160]);           // 150 + 20 passa do máximo: fica em 160
-q = simulate(kin({ "1:1": "S" }, KE(), { energy: { cfg: { 1: { err: 50 } } } })); assert.strictEqual(ens(q, "Archer")[0], 45);
-q = simulate(kin({ "1:1": "S2" }, KE(), { energy: { cfg: {} } }));                    // Skill usada 2× no turno: 30 cada
-assert.strictEqual(ens(q, "Archer")[0], 60);
+q = simulate(kin({ "1:1": "S", "2:1": "B" }, KE(), { energy: { startPct: 0, cfg: { 2: { start: 150 } } } }));
+assert.deepStrictEqual([ens(q, "Archer")[0], ens(q, "Rin")[0]], [35, 160]);           // Archer: 30 da Skill + 5 do ataque extra (ativado pelo ataque conjunto) · Rin: 150 + 20 passa do máximo: fica em 160
+q = simulate(kin({ "1:1": "S" }, KE(), { energy: { startPct: 0, cfg: { 1: { err: 50 } } } })); assert.strictEqual(ens(q, "Archer")[0], 52.5);   // (30 da Skill + 5 do ataque extra) × 1,5
+q = simulate(kin({ "1:1": "S2" }, KE(), { energy: { startPct: 0, cfg: {} } }));                    // Skill usada 2× no turno: 30 cada, +5 do ataque extra
+assert.strictEqual(ens(q, "Archer")[0], 65);
 // Ult com energia sobrando e Energia inicial da Técnica: Sparkle ganha 20 com a Técnica
-assert.strictEqual(simulate(kin({ "0:1": "B" }, [{ slot: 0, kit: kit("sparkle", 0, true) }], { energy: { cfg: {} } })).ev.find((x) => x.who === "Sparkle").en, 50 + 0);   // 20 (Técnica) + 30 (Básico da Sparkle)
+assert.strictEqual(simulate(kin({ "0:1": "B" }, [{ slot: 0, kit: kit("sparkle", 0, true) }], { energy: { startPct: 0, cfg: {} } })).ev.find((x) => x.who === "Sparkle").en, 50 + 0);   // 20 (Técnica) + 30 (Básico da Sparkle)
 // várias Ults: duas conjuradoras na mesma ação, e a mesma conjuradora duas vezes (a 2ª não tem energia)
-q = simulate(kin({}, KE(), { ultList: { "1:1": [{ slot: 2, at: 0 }, { slot: 1, at: 9 }] }, energy: { cfg: { 1: { start: 220 }, 2: { start: 160 } } } }));
+q = simulate(kin({}, KE(), { ultList: { "1:1": [{ slot: 2, at: 0 }, { slot: 1, at: 9 }] }, energy: { startPct: 0, cfg: { 1: { start: 220 }, 2: { start: 160 } } } }));
 assert.strictEqual(marks(q, /Energia 160 → 5/), 1); assert.strictEqual(marks(q, /Energia 220 → 5/), 1); assert.strictEqual(marks(q, /sem Energia/), 0);
-q = simulate(kin({}, KE(), { ultList: { "1:1": [{ slot: 2, at: 0 }, { slot: 2, at: 9 }] }, energy: { cfg: { 2: { start: 160 } } } }));
+q = simulate(kin({}, KE(), { ultList: { "1:1": [{ slot: 2, at: 0 }, { slot: 2, at: 9 }] }, energy: { startPct: 0, cfg: { 2: { start: 160 } } } }));
 assert.strictEqual(marks(q, /Energia 160 → 5/), 1); assert.strictEqual(marks(q, /Ult sem Energia suficiente \(5\/160\)/), 1);
 // Archer: o ataque extra dá 5 de Energia (Básico 20 + extra da Rin 5); o 2º turno dele sem rótulo não ganha nada
-q = simulate(kin({ "1:1": "B", "2:1": "B" }, KE(), { energy: { cfg: {} } })); assert.deepStrictEqual(ens(q, "Archer").slice(0, 2), [20, 25]);
+q = simulate(kin({ "1:1": "B", "2:1": "B" }, KE(), { energy: { startPct: 0, cfg: {} } })); assert.deepStrictEqual(ens(q, "Archer").slice(0, 2), [20, 25]);
 // Ult fora do turno em turno extra (E6 da Rin): outra conjuradora pode; a própria Rin não
 q = simulate(kin({ "2:1": "U" }, KE(6), { ultList: { "2:1x1": [{ slot: 2, at: 9 }] } }));
 assert.strictEqual(marks(q, /não pode usar Ult no turno extra/), 1);
 // o que não muda: sem inp.energy/ultList o resultado é idêntico (o golden confere); ultCasters e hasUlt
-assert.strictEqual(simulate(kin({}, KE(), { energy: { cfg: {} } })).energyOn, true); assert.deepStrictEqual(simulate(kin({}, KE(), { energy: { cfg: {} } })).ultCasters.map((c) => c.name), ["Sparkle", "Archer", "Rin"]);
+assert.strictEqual(simulate(kin({}, KE(), { energy: { startPct: 0, cfg: {} } })).energyOn, true); assert.deepStrictEqual(simulate(kin({}, KE(), { energy: { startPct: 0, cfg: {} } })).ultCasters.map((c) => c.name), ["Sparkle", "Archer", "Rin"]);
 assert.strictEqual(simulate(kin({}, KE())).energyOn, false);
+// ---------- Energia inicial padrão (50%) e ataque extra do Talento da Tribbie ----------
+const TT = [{ name: "Sparkle", spd: 150, k: 0, i: 0, slot: 0, S: 0 }, { name: "Tribbie", spd: 140, k: 1, i: 0, slot: 1, S: 0 }, { name: "Archer", spd: 130, k: 1, i: 1, slot: 2, S: 0 }, { name: "Inimigo", spd: 10, k: 2, i: 0, slot: 10, S: 0 }];
+const KT = (e) => [{ slot: 0, kit: kit("sparkle", 0, true) }, { slot: 1, kit: kit("tribbie", e || 0) }, { slot: 2, kit: kit("archer") }];
+const kt = (labels, o, e) => ({ units: TT, rules: [], base: 200, names: ["Sparkle", "Tribbie", "Archer"], labels, kits: KT(e), ...o });
+const init = (s) => Object.fromEntries(Object.entries(s.energyInit).map(([k, v]) => [k, v.cur]));
+assert.deepStrictEqual(init(simulate(kt({}, { energy: { cfg: {} } }))), { 0: 75, 1: 90, 2: 110 });                            // padrão 50%: Sparkle 55 + Técnica 20 · Tribbie 60 + 30 do traço · Archer 110
+assert.deepStrictEqual(init(simulate(kt({}, { energy: { startPct: 0, cfg: {} } }))), { 0: 20, 1: 30, 2: 0 });                // 0%: só o que o kit dá
+assert.deepStrictEqual(init(simulate(kt({}, { energy: { startPct: 100, cfg: {} } }))), { 0: 110, 1: 120, 2: 220 });          // limitado ao máximo
+assert.deepStrictEqual(init(simulate(kt({}, { energy: { cfg: { 1: { start: 10 }, 2: { start: 500 } } } }))), { 0: 75, 1: 100, 2: 220 });   // extra da tela soma, sem passar do máximo
+assert.strictEqual(simulate(kt({ "2:1": "B" }, { energy: { cfg: {} } })).ev.find((x) => !x.mark && x.who === "Archer").en, 130);   // 110 + 20 do Básico
+// ataque extra da Tribbie: +5 de Energia por personagem que usa Ult (1× cada), zerado quando ela mesma usa a Ult
+const tf = (ul, e) => simulate(kt({}, { energy: { startPct: 0, cfg: { 0: { start: 110 }, 1: { start: 120 } } }, ultList: ul }, e));
+let f = simulate(kt({}, { energy: { startPct: 0, cfg: { 0: { start: 110 } } }, ultList: { "2:1": [{ slot: 0, at: 0 }] } })); assert.strictEqual(marks(f, /Tribbie: ataque extra do Talento \(depois da Ult de Sparkle\) · Energia 30 → 35/), 1);   // Ult da Sparkle no 1º turno do Archer (chave "2:1")
+f = tf({ "2:1": [{ slot: 0, at: 0 }], "0:2": [{ slot: 0, at: 0 }] }); assert.strictEqual(marks(f, /ataque extra do Talento/), 1);                                     // a Sparkle de novo: já usou (1× por personagem)
+f = tf({ "2:1": [{ slot: 0, at: 0 }], "0:2": [{ slot: 0, at: 0 }], "1:2": [{ slot: 1, at: 0 }], "2:2": [{ slot: 0, at: 0 }] }); assert.strictEqual(marks(f, /ataque extra do Talento/), 2);   // a Ult da Tribbie zera a contagem
+f = tf({ "1:1": [{ slot: 1, at: 0 }] }); assert.strictEqual(marks(f, /ataque extra do Talento/), 0);                                                                     // sem E6, a própria Ult não dispara
+f = tf({ "1:1": [{ slot: 1, at: 0 }] }, 6); assert.strictEqual(marks(f, /depois da própria Ult · E6\) · Energia 6\.5 → 11\.5/), 1);                                          // E6: 120 → 0 + 5 (Ult) + 1,5 (o ataque extra do Archer, ativado pela Ult dela, é ataque de aliado) → +5
+f = simulate(kt({}, { ultList: { "2:1": [{ slot: 0, at: 0 }] } })); assert.strictEqual(marks(f, /ataque extra do Talento/), 1); assert.strictEqual(marks(f, /Energia/), 0);   // sem Energia ligada: o ataque extra sai (ativa o do Archer) mas não mexe em Energia
+f = simulate(kt({ "2:1": "S" }, { energy: { startPct: 0, cfg: { 1: { err: 100 } } }, ultList: { "2:1": [{ slot: 0, at: 0 }] } })); assert.strictEqual(marks(f, /Energia 30 → 40/), 1);   // ERR 100% dobra os 5
+// ---------- Regen da Tribbie por alvo atingido · ataque conjunto ativa o ataque extra do Archer ----------
+const mkJ = (nEn, labels, o, ul) => simulate({ units: [{ name: "Tribbie", spd: 150, k: 0, i: 0, slot: 0, S: 0 }, { name: "Rin", spd: 140, k: 1, i: 0, slot: 1, S: 0 }, { name: "Archer", spd: 130, k: 1, i: 1, slot: 2, S: 0 },
+  ...Array.from({ length: nEn }, (_, e) => ({ name: "Inimigo" + (e + 1), spd: 10, k: 2, i: e, slot: 10 + e, S: 0 }))], rules: [], base: 100, names: ["Tribbie", "Rin", "Archer"], labels,
+  kits: [{ slot: 0, kit: kit("tribbie") }, { slot: 1, kit: kit("rin") }, { slot: 2, kit: kit("archer") }], energy: { startPct: 0, cfg: { 1: { start: 160 } } }, ultList: ul, ...o });
+assert.strictEqual(marks(mkJ(3, { "1:1": "B" }), /Tribbie: \+1\.5 Energia \(1 alvo atingido por Rin\)/), 1);                 // Básico da Rin: alvo único, mesmo com 3 inimigos
+assert.strictEqual(marks(mkJ(3, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }), /Tribbie: \+4\.5 Energia \(3 alvos atingidos por Rin\)/), 1);   // Ult da Rin (⚡): em área, 3 inimigos
+assert.strictEqual(marks(mkJ(1, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }), /Tribbie: \+1\.5 Energia \(1 alvo atingido por Rin\)/), 1);              // 1 inimigo: 1 alvo
+assert.strictEqual(marks(mkJ(0, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }), /Tribbie: \+1\.5 Energia \(1 alvo atingido por Rin\)/), 1);              // sem inimigos preenchidos: conta 1
+assert.strictEqual(marks(mkJ(5, { "0:1": "B" }), /Tribbie: \+.*por Tribbie/), 0);                                                                     // ataque da própria Tribbie não dá energia a ela
+// Ult da Rin (⚡) é ataque: ativa o ataque extra do Archer (1 Carga, +1 SP) e ele também dá 1,5 por alvo à Tribbie
+let jr = mkJ(3, {}, {}, { "1:1": [{ slot: 1, at: 0 }] }); assert.strictEqual(marks(jr, /Archer: ataque extra \+1 SP \(Cargas: 0\)/), 1); assert.strictEqual(marks(jr, /Tribbie: \+1\.5 Energia \(1 alvo atingido por Archer\)/), 1);
+// Skill do Archer (SP 3 → 1 ≤ 3): ataque conjunto Rin + Archer (+4 SP, em área) ATIVA o ataque extra do Archer (+1 SP)
+jr = mkJ(3, { "2:1": "S" }); assert(jr.ev.some((x) => x.mark && /ataque conjunto/.test(x.text)));
+assert.strictEqual(marks(jr, /Archer: ataque extra \+1 SP \(Cargas: 0\)/), 1); assert.strictEqual(act(jr, "Archer")[0].sp, 6);          // 3 − 2 + 4 + 1
+assert.strictEqual(marks(jr, /Tribbie: \+4\.5 Energia \(3 alvos atingidos por Rin\)/), 1);                                             // o ataque conjunto é em área: 3 alvos
+// Skill aprimorada da Rin: todos os inimigos + 1 alvo por repetição (Gem 20 + 2/SP: ver mecânica)
+jr = mkJ(2, { "1:1": "S" }, { energy: { startPct: 0, cfg: {} } }); assert(marks(jr, /Tribbie: \+\d/) >= 1);
+// Archer com Skill ×2: dois ataques → energia da Tribbie por uso
+jr = mkJ(3, { "2:1": "S2" }); assert.strictEqual(marks(jr, /Tribbie: \+3 Energia \(2 alvos atingidos por Archer\)/), 1);
 // ---------- SPD em batalha no início ----------
 const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
 assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados

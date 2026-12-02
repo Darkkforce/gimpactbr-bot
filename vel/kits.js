@@ -14,18 +14,18 @@ if (!anchor) return;
 const KO = Object.keys(KITS), SLOTS = [0, 1, 2, 3], ults = {}, ultList = {}, MB = [0, 1, 2];   // ults: só links antigos (número da Sparkle) — convertidos em ultList ao restaurar
 const card = document.createElement("div"); card.className = "card";
 card.innerHTML = `<h2 style="margin-top:0">🧩 Kits (contagem de SP e Energia)</h2>
-<label class="hint" style="display:flex;gap:6px;align-items:center;margin:0 0 6px"><input type="checkbox" id="ki_en" checked style="width:auto"> Contar Energia (liga o botão ⚡ das Ults em todas as ações)</label>
-<div class="hint">Aplica as regras de SP de cada personagem na simulação: limite de SP, SP inicial, custo das skills, recuperações e ataques extras. <b>Auto</b> reconhece o kit pelo nome do personagem. Só muda a contagem de SP (que aparece quando você usa os rótulos B/S/U), nunca a ordem de turnos.</div>
+<div class="row kr" style="align-items:flex-end"><div style="flex:3 1 190px"><label class="chk"><input type="checkbox" id="ki_en" checked> Contar Energia (liga o botão ⚡ das Ults em todas as ações)</label></div><div style="flex:1 1 96px"><label for="ki_sp">Energia inicial (%)</label><input id="ki_sp" type="number" min="0" max="100" step="any" inputmode="decimal" value="50" title="Todo personagem começa a luta com esta % da Energia máxima (padrão 50), mais o que o kit dá e o campo Energia extra"></div></div>
+<div class="hint">Aplica as regras de SP de cada personagem na simulação: limite de SP, SP inicial, custo das skills, recuperações e ataques extras. <b>Auto</b> reconhece o kit pelo nome do personagem. Só muda a contagem de SP (que aparece quando você usa o botão <b>Básico / Skill</b> de cada ação; Ults pelo ⚡), nunca a ordem de turnos.</div>
 <details style="margin:4px 0 8px"><summary class="hint" style="cursor:pointer">📖 O que cada kit faz</summary>
 ${KO.map((k) => `<div class="hint" style="margin:4px 0"><b>${esc(KITS[k].name)}</b> — ${esc(KITS[k].desc || "sem descrição")}${KITS[k].todo ? ` <i>Não modelado ainda: ${esc(KITS[k].todo)}</i>` : ""}</div>`).join("")}
 <div class="hint" style="margin:4px 0"><b>⚡ Ults fora do turno</b> — cada ação tem um botão ⚡: toque nele para marcar uma Ult de qualquer personagem com kit nessa ação (escolha quem usa e quando: antes de gastar SP, depois do uso nº da Skill ou no fim da ação). Pode marcar quantas quiser, em ações diferentes ou na mesma. Com <b>Contar Energia</b> ligado, a Ult gasta a Energia máxima do personagem e avisa ⚠ se não houver o suficiente (a Ult sai mesmo assim, para você comparar cenários).</div>
-<div class="hint" style="margin:4px 0"><b>🔋 Energia</b> — Básico e Skill dão a energia do kit (vezes a regeneração ERR); a Ult devolve 5; o que passar do máximo se perde. Energia inicial extra e ERR de cada personagem ficam nos campos abaixo. A Técnica já entra na Energia inicial (Sparkle +20). Não modelado: energia por ser atingido, por inimigo derrotado, de Light Cones/relíquias (some em “Energia ini.”) e a de ataques em área da Tribbie (conta 1 alvo).</div>
+<div class="hint" style="margin:4px 0"><b>🔋 Energia</b> — Básico e Skill dão a energia do kit (vezes a regeneração ERR); a Ult devolve 5; o que passar do máximo se perde. Todo personagem começa com <b>50%</b> da Energia máxima (campo “Energia inicial”) + o que o kit dá (Tribbie +30, Técnica da Sparkle +20) + o campo “Energia extra” de cada um; ERR também fica ali. Depois da Ult de outro aliado, a Tribbie faz o ataque extra do Talento (+5 de Energia, 1× por personagem). A Tribbie ganha 1,5 de Energia por alvo atingido nos ataques de aliados: conta os inimigos preenchidos na tela (Básico dela: até 3; ataques em área: todos; ataque conjunto e ataque extra do Archer também contam). Não modelado: energia por ser atingido, por inimigo derrotado, de Light Cones/relíquias (some em “Energia ini.”) e a de ataques em área da Tribbie (conta 1 alvo).</div>
 </details>
-${SLOTS.map((i) => `<div class="row"><div style="flex:2"><label id="ki_l${i}"></label><select id="ki_k${i}"><option value="auto">Auto (pelo nome)</option><option value="none">Nenhum</option>${KO.map((k) => `<option value="${k}">${KITS[k].name}</option>`).join("")}</select></div>
+${SLOTS.map((i) => `<div class="kc c${i}"><div class="row kr"><div style="flex:2 1 150px"><label id="ki_l${i}"></label><select id="ki_k${i}"><option value="auto">Auto (pelo nome)</option><option value="none">Nenhum</option>${KO.map((k) => `<option value="${k}">${KITS[k].name}</option>`).join("")}</select></div>
 <div><label>Eidolon</label><select id="ki_e${i}">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join("")}</select></div>
 <div><label>Técnica</label><select id="ki_t${i}"><option>Não</option><option>Sim</option></select></div>
-<div><label>Energia ini.</label><input id="ki_n${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div><div><label>ERR %</label><input id="ki_r${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
-<div id="ki_ww${i}" style="display:none"><label>Buff de SPD</label><select id="ki_w${i}"><option value="always">Sempre ativo</option><option value="kit">Início + Skill aprimorada</option><option value="off">Desligado</option></select></div></div><div class="hint" id="ki_i${i}" style="margin:-4px 0 6px"></div>`).join("")}
+<div><label title="Energia inicial extra, somada aos 50% e ao que o kit dá">Energia extra</label><input id="ki_n${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div><div><label>ERR %</label><input id="ki_r${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+<div id="ki_ww${i}" style="display:none"><label>Buff de SPD</label><select id="ki_w${i}"><option value="always">Sempre ativo</option><option value="kit">Início + Skill aprimorada</option><option value="off">Desligado</option></select></div></div><div class="hint" id="ki_i${i}"></div></div>`).join("")}
 <h2>🚀 Buffs de SPD (manual)</h2>
 <div class="hint">Para o que não vem do kit: relíquias, Light Cones, buffs de outros personagens. O campo SPD de cada personagem deve ser a SPD <b>sem</b> buffs de batalha; aqui você soma o buff como SPD fixo. Duração em ações do próprio personagem (vazio = sempre). <b>Início</b> vale desde o começo da luta; <b>Após a ação nº</b> liga o buff depois dessa ação e vale para as próximas. Buffs em % ou com outros gatilhos continuam nas regras (ex.: <code>spd12x1</code>).</div>
 ${MB.map((j) => `<div class="row"><div style="flex:2"><label>Unidade</label><select id="mb_u${j}"></select></div><div><label>+SPD</label><input id="mb_f${j}" type="number" step="any" inputmode="decimal" placeholder="0"></div><div><label>Ações</label><input id="mb_t${j}" type="number" min="1" inputmode="numeric" placeholder="sempre"></div><div><label>Quando</label><select id="mb_w${j}"><option value="start">Início da luta</option><option value="after">Após a ação nº</option></select></div><div><label>Nº</label><input id="mb_n${j}" type="number" min="1" value="1"></div></div>`).join("")}`;
@@ -40,6 +40,8 @@ function read() {   // kits em uso: [{ slot, kit }]
   });
   return out;
 }
+function enInit(kit, i) { const en = kit.energy, p = $("ki_sp").value === "" ? 50 : Number($("ki_sp").value); return Math.round(Math.min(en.max, Math.max(0, (en.max * p) / 100 + (en.start || 0) + (Number($("ki_n" + i).value) || 0))) * 100) / 100; }
+const enTxt = (u, i) => (u && u.kit.energy && $("ki_en").checked ? ` · 🔋 Energia inicial ${enInit(u.kit, i)}/${u.kit.energy.max}` : "");
 function refresh() {
   const nm = App.names(), used = read();
   MB.forEach((j) => {
@@ -53,12 +55,12 @@ function refresh() {
     const sb = u && resolve(u.kit.id, Number($("ki_e" + i).value), false, "always").spdBuff;   // buff de SPD disponível neste Eidolon
     $("ki_ww" + i).style.display = sb ? "" : "none";
     [...$("ki_w" + i).options].forEach((o) => { o.hidden = o.value === "kit" && !(u && KITS[u.kit.id].S.enh); });   // "Início + Skill aprimorada" só existe para quem tem Skill aprimorada
-    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}${sb && wm !== "off" ? ` · ${sb.label}: SPD +${Math.round(sb.base * sb.pct) / 100} (${wm === "kit" && sb.turns ? `início + Skill aprimorada, ${sb.turns} ações` : "sempre ativo"})` : ""}` : "Sem kit (rótulos: B +1, S −1, U 0).";
+    $("ki_i" + i).textContent = u ? `Kit aplicado: ${u.kit.name} · limite de SP +${u.kit.cap}${enTxt(u, i)}${u.kit.start ? ` · SP inicial +${u.kit.start}` : ""}${sb && wm !== "off" ? ` · ${sb.label}: SPD +${Math.round(sb.base * sb.pct) / 100} (${wm === "kit" && sb.turns ? `início + Skill aprimorada, ${sb.turns} ações` : "sempre ativo"})` : ""}` : "Sem kit (Básico +1 SP, Skill −1 SP).";
   });
 }
 function cycle(slot) {   // rótulos disponíveis no botão da ação (Archer: S até S5)
   const k = read().find((x) => x.slot === slot), m = k && k.kit.S.multi;
-  return m ? ["", "B", "S", ...Array.from({ length: m - 1 }, (_, j) => "S" + (j + 2)), "U"] : null;
+  return m ? ["", "B", "S", ...Array.from({ length: m - 1 }, (_, j) => "S" + (j + 2))] : null;   // Ult: só pelo ⚡
 }
 function buffs() {   // buffs manuais válidos: [{ slot, f, turns, on, n, src }]
   return MB.map((j) => ({ slot: Number($("mb_u" + j).value), f: Number($("mb_f" + j).value), turns: Number($("mb_t" + j).value) || 0, on: $("mb_w" + j).value, n: Number($("mb_n" + j).value) || 1, src: "manual " + (j + 1) }))
@@ -66,8 +68,8 @@ function buffs() {   // buffs manuais válidos: [{ slot, f, turns, on, n, src }]
 }
 function setB(b) { MB.forEach((j) => { const v = (b && b[j]) || ["0", "", "", "start", "1"]; ["u", "f", "t", "w", "n"].forEach((c, x) => { $("mb_" + c + j).value = v[x]; }); }); }
 const ultCount = (key) => (ultList[key] || []).length;
-function energy() { return $("ki_en").checked ? { cfg: Object.fromEntries(SLOTS.map((i) => [i, { start: Number($("ki_n" + i).value) || 0, err: Number($("ki_r" + i).value) || 0 }])) } : undefined; }
-function setE(v) { $("ki_en").checked = !v || v[0] !== 0; SLOTS.forEach((i) => { const x = (v && v[i + 1]) || ["", ""]; $("ki_n" + i).value = x[0]; $("ki_r" + i).value = x[1]; }); }
+function energy() { return $("ki_en").checked ? { startPct: $("ki_sp").value === "" ? 50 : Number($("ki_sp").value), cfg: Object.fromEntries(SLOTS.map((i) => [i, { start: Number($("ki_n" + i).value) || 0, err: Number($("ki_r" + i).value) || 0 }])) } : undefined; }
+function setE(v) { $("ki_en").checked = !v || v[0] !== 0; SLOTS.forEach((i) => { const x = (v && v[i + 1]) || ["", ""]; $("ki_n" + i).value = x[0]; $("ki_r" + i).value = x[1]; }); $("ki_sp").value = v && v[5] != null ? v[5] : "50"; }
 // ⚡ numa ação: mini-editor com as Ults marcadas ali (quem usa + quando) — qualquer personagem com kit, quantas vezes quiser
 const POSTXT = (at, nm) => (at === 0 ? "antes de gastar SP" : at === 9 ? "no fim da ação" : `depois do uso ${at} da Skill`);
 function openUlt(btn) {
@@ -98,12 +100,14 @@ card.addEventListener("focusin", refresh);
 card.addEventListener("input", (e) => { if (/^(mb_|ki_[nr])/.test(e.target.id)) App.rerender(); });
 document.addEventListener("input", (e) => { if (!card.contains(e.target)) refresh(); });
 // os kits entram nos setups salvos e nos links (chave k); estados sem k voltam ao padrão
-HSRApp.on("snap", (o) => { o.k = SLOTS.map((i) => [$("ki_k" + i).value, $("ki_e" + i).value, $("ki_t" + i).value, $("ki_w" + i).value]); o.ul = JSON.parse(JSON.stringify(ultList)); o.en = [$("ki_en").checked ? 1 : 0, ...SLOTS.map((i) => [$("ki_n" + i).value, $("ki_r" + i).value])]; o.b = MB.map((j) => ["u", "f", "t", "w", "n"].map((c) => $("mb_" + c + j).value)); });
+HSRApp.on("snap", (o) => { o.k = SLOTS.map((i) => [$("ki_k" + i).value, $("ki_e" + i).value, $("ki_t" + i).value, $("ki_w" + i).value]); o.ul = JSON.parse(JSON.stringify(ultList)); o.en = [$("ki_en").checked ? 1 : 0, ...SLOTS.map((i) => [$("ki_n" + i).value, $("ki_r" + i).value]), $("ki_sp").value]; o.b = MB.map((j) => ["u", "f", "t", "w", "n"].map((c) => $("mb_" + c + j).value)); });
 HSRApp.on("restore", (o) => {
   Object.keys(ults).forEach((x) => delete ults[x]); Object.keys(ultList).forEach((x) => delete ultList[x]);
   Object.assign(ultList, JSON.parse(JSON.stringify((o && o.ul) || {})));
   setK(o && o.k); setB(o && o.b); setE(o && o.en);
   const bank = read().find((x) => x.kit.bank);   // links antigos: ⚡ numérico era sempre da Sparkle (kit com SP guardado)
+  // links/setups antigos: rótulo "U" virou Ult pelo ⚡ (no início da ação do próprio personagem); em turno extra "U" nunca fez nada
+  const lab = App.labels; if (lab) Object.keys(lab).forEach((key) => { if (lab[key] !== "U") return; delete lab[key]; const slot = Number(key.split(":")[0]); if (!/x/.test(key) && read().some((x) => x.slot === slot)) (ultList[key] = ultList[key] || []).push({ slot, at: 0 }); });
   if (bank && o && o.u) Object.keys(o.u).forEach((k) => { if (o.u[k] !== "" && o.u[k] != null) (ultList[k] = ultList[k] || []).push({ slot: bank.slot, at: Number(o.u[k]) }); });
 });   // estados sem k voltam ao padrão
 window.HSRKits = { read, cycle, openUlt, ultCount, energy, ults, ultList, buffs, resolve };

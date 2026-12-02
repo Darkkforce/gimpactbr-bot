@@ -24,6 +24,10 @@ assert(chk((d) => { d.e = { 7: { cap: 1 } }; }).errors.some((e) => /eidolon deve
 assert(chk((d) => { d.e = { 2: { capp: 1 } }; }).warnings.some((e) => /capp/.test(e)));
 assert(chk((d) => { d.joint = { by: "ninguem", sp: 1, atMost: 3, uses: 1 }; }).errors.some((e) => /não existe/.test(e)));
 assert(chk((d) => { d.fu = { c0: 1 }; }).errors.some((e) => /fu precisa/.test(e)));
+assert(chk((d) => { d.B.tg = "todos"; }).errors.some((e) => /B\.tg precisa/.test(e)));
+assert(chk((d) => { d.fua = { en: 5, tg: "x" }; }).errors.some((e) => /fua\.tg precisa/.test(e)));
+assert(chk((d) => { d.fua = { en: "5" }; }).errors.some((e) => /fua precisa/.test(e)));
+assert.strictEqual(chk((d) => { d.fua = { en: 5, self: true }; }).errors.length, 0);
 assert(validate({ a: { ...base(), aliases: ["igual"] }, b: { ...base(), aliases: ["igual"] } }).warnings.some((e) => /também é de a/.test(e)));
 assert(chk((d) => { d.S.enh = { min: 7, gem: 15, to: 2, per: 2 }; }).warnings.some((e) => /sem mecânica gem/.test(e)));
 
