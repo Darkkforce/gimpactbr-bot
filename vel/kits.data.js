@@ -8,6 +8,7 @@
 //        name      nome exibido            aliases  nomes que o "Auto" reconhece (PT/EN/apelidos; palavra inteira, sem acento/caixa)
 //        cap       +limite de SP (passivas que aumentam o teto)       techStart  +SP inicial se a Técnica estiver marcada
 //        turnStart +SP no início de cada turno do personagem          desc       texto de ajuda mostrado na tela
+//        S.adv   { pct }: a Skill avança em pct% o aliado escolhido na tela (inp.skillAdv)
 //        B / S / U Básico / Skill / Ult:  { sp (variação de SP; Skill = negativo), atk (false = não ataca; padrão: ataca), tg (alvos: "st" 1 · "blast" até 3 · "aoe" todos; padrão st) }
 //        S.multi   máx. de usos da Skill no mesmo turno (rótulos S, S2…)      S.e1 = { at, sp }  recupera SP no uso nº `at`
 //        S.enh     { min, gem, to, per }  Skill aprimorada (ver mecânica "gem")
@@ -22,10 +23,10 @@
 (function (root) {
 const KITS = {
   sparkle: { name: "Sparkle", aliases: ["sparkle"], cap: 2, techStart: 3, bank: 10, energy: { max: 110, B: 30, S: 30, U: 5, tech: 20 },   // kit atualizado (Novaflare): ids 11306xx
-    B: { sp: 1, tg: "st" }, S: { sp: -1, atk: false }, U: { sp: 6, atk: false },   // tg = alvos do ataque (st 1 · blast até 3 · aoe todos): conta para a energia da Tribbie; Ult +6; o excesso fica guardado (até `bank`)
+    B: { sp: 1, tg: "st" }, S: { sp: -1, atk: false, adv: { pct: 50 } }, U: { sp: 6, atk: false },   // S.adv: a Skill avança o aliado escolhido na tela (nela mesma não) · tg = alvos do ataque (st 1 · blast até 3 · aoe todos): conta para a energia da Tribbie · Ult +6; o excesso fica guardado (até `bank`)
     e: { 1: { spdBuff: { label: "E1", base: 101, pct: 15, turns: 0 } },   // E1: +15% da SPD base (101) = +15,15, sempre ativo (valor do tuning)
          4: { cap: 1, U: { sp: 1 } } },                                    // E4 (nos dados): Ult +1 SP e limite +1
-    desc: "(kit Novaflare) E1: SPD +15,15 (15% da base 101), sempre ativo (valor usado no tuning). Limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill e Ult não atacam, então não ativam o ataque extra do Archer." },
+    desc: "(kit Novaflare) E1: SPD +15,15 (15% da base 101), sempre ativo (valor usado no tuning). Limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill avança em 50% o aliado escolhido no campo “Skill avança” (nela mesma não avança). Skill e Ult não atacam, então não ativam o ataque extra do Archer." },
   archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5, fu: 5 },
     B: { sp: 1, tg: "st" }, S: { sp: -2, multi: 5, tg: "st" }, U: { sp: 0, ch: 2, tg: "st" },
     fu: { c0: 1, max: 4, sp: 1, tg: "st" },

@@ -232,6 +232,25 @@ assert.strictEqual(marks(jr, /Tribbie: \+4\.5 Energia \(3 alvos atingidos por Ri
 jr = mkJ(2, { "1:1": "S" }, { energy: { startPct: 0, cfg: {} } }); assert(marks(jr, /Tribbie: \+\d/) >= 1);
 // Archer com Skill ×2: dois ataques → energia da Tribbie por uso
 jr = mkJ(3, { "2:1": "S2" }); assert.strictEqual(marks(jr, /Tribbie: \+3 Energia \(2 alvos atingidos por Archer\)/), 1);
+// ---------- Avanço da Ult (DDD / Eagle) e da Skill da Sparkle ----------
+const SA = (o, labels) => simulate({ units: [{ name: "Sparkle", spd: 150, k: 0, i: 0, slot: 0, S: 0 }, { name: "Archer", spd: 130, k: 1, i: 0, slot: 1, S: 0 }, { name: "Inimigo", spd: 10, k: 2, i: 0, slot: 10, S: 0 }], rules: [], base: 200, names: ["Sparkle", "Archer"], labels: labels || {},
+  kits: [{ slot: 0, kit: kit("sparkle") }, { slot: 1, kit: kit("archer") }], energy: { startPct: 100, cfg: {} }, ultList: { "1:1": [{ slot: 0, at: 1 }] }, ...o });   // Sparkle usa a Ult depois da 1ª flecha do Archer
+const at2 = (s, w) => s.ev.filter((x) => !x.mark && !x.x && x.who === w)[1].av;
+let sa = SA({}, { "1:1": "S2" });
+assert(Math.abs(at2(sa, "Sparkle") - 133.3333) < 1e-3 && Math.abs(at2(sa, "Archer") - 153.8462) < 1e-3);                            // sem equipamento: nada muda
+sa = SA({ ultAdv: { 0: { all: 24, self: 25 } } }, { "1:1": "S2" });
+assert(Math.abs(at2(sa, "Archer") - (153.8462 - 2400 / 130)) < 1e-3, "DDD: o Archer, que está agindo, também avança 24%");   // 153,85 − 18,46
+assert(Math.abs(at2(sa, "Sparkle") - (133.3333 - 4900 / 150)) < 1e-3, "DDD 24% + Eagle 25% na Sparkle");                         // 133,33 − 32,67
+assert.strictEqual(marks(sa, /Sparkle: avanço da Ult 24% no time todo · 25% nela/), 1);
+sa = SA({ ultAdv: { 0: { self: 25 } } }, { "1:1": "S2" });
+assert(Math.abs(at2(sa, "Archer") - 153.8462) < 1e-3 && Math.abs(at2(sa, "Sparkle") - (133.3333 - 2500 / 150)) < 1e-3);          // só Eagle: só ela
+sa = SA({ ultAdv: { 0: { all: 24 } }, energy: { startPct: 0, cfg: {} } }, { "1:1": "S2" });                                    // Energia faltando: a Ult sai mesmo assim (⚠) e o avanço também
+assert(Math.abs(at2(sa, "Archer") - (153.8462 - 2400 / 130)) < 1e-3);
+// Skill da Sparkle avança 50% o aliado escolhido (e nunca ela mesma)
+const sk = (tg) => simulate({ units: [{ name: "Sparkle", spd: 150, k: 0, i: 0, slot: 0, S: 0 }, { name: "Archer", spd: 130, k: 1, i: 0, slot: 1, S: 0 }, { name: "Inimigo", spd: 10, k: 2, i: 0, slot: 10, S: 0 }], rules: [], base: 100, names: ["Sparkle", "Archer"], labels: { "0:1": "S" }, kits: [{ slot: 0, kit: kit("sparkle") }, { slot: 1, kit: kit("archer") }], skillAdv: tg === undefined ? {} : { 0: tg } });
+assert(Math.abs(act(sk(), "Archer")[0].av - 76.9231) < 1e-3);                                                                    // sem alvo: nada
+assert(Math.abs(act(sk(1), "Archer")[0].av - 66.6667) < 1e-3 && marks(sk(1), /Sparkle: Skill avança Archer em 50%/) === 1);      // 76,92 − 38,46 = 38,46 → não pode passar da hora atual (66,67)
+assert(Math.abs(act(sk(0), "Archer")[0].av - 76.9231) < 1e-3 && marks(sk(0), /Skill avança/) === 0);                             // nela mesma: sem avanço
 // ---------- SPD em batalha no início ----------
 const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
 assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados

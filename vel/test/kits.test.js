@@ -24,6 +24,7 @@ assert(chk((d) => { d.e = { 7: { cap: 1 } }; }).errors.some((e) => /eidolon deve
 assert(chk((d) => { d.e = { 2: { capp: 1 } }; }).warnings.some((e) => /capp/.test(e)));
 assert(chk((d) => { d.joint = { by: "ninguem", sp: 1, atMost: 3, uses: 1 }; }).errors.some((e) => /não existe/.test(e)));
 assert(chk((d) => { d.fu = { c0: 1 }; }).errors.some((e) => /fu precisa/.test(e)));
+assert(chk((d) => { d.S.adv = { pct: "50" }; }).errors.some((e) => /S\.adv precisa/.test(e)));
 assert(chk((d) => { d.B.tg = "todos"; }).errors.some((e) => /B\.tg precisa/.test(e)));
 assert(chk((d) => { d.fua = { en: 5, tg: "x" }; }).errors.some((e) => /fua\.tg precisa/.test(e)));
 assert(chk((d) => { d.fua = { en: "5" }; }).errors.some((e) => /fua precisa/.test(e)));
