@@ -53,13 +53,27 @@ $("nd_go").onclick = () => {
     const v = inp.units.find((x) => x.slot === cond.vs);
     txt = `a ${cond.k}ª ação acontecer antes da ${cond.m}ª de ${v.name}`;
   }
-  const res = HSREngine.solveRanges(inp, slot, cond), cur = Math.round(u.spd * 100) / 100, f2 = (x) => x.toFixed(2);
+  const cur = Math.round(u.spd * 100) / 100, f2 = (x) => x.toFixed(2);
+  const show = (res) => {
   if (!res) { $("nd_out").innerHTML = `<div class="warn">Nem com 500 SPD ${u.name} cumpre: ${txt}. Confira se a condição acontece dentro do limite de AV da simulação.</div>`; return; }
   const inside = res.ranges.find(([a, b]) => cur >= a && cur <= b), simple = res.open && res.ranges.length === 1;   // simple: mais SPD nunca atrapalha
   const fmt = ([a, b], i) => `<b>${f2(a)}</b> – ${res.open && i === res.ranges.length - 1 ? "mais" : `<b>${f2(b)}</b>`}`;
   $("nd_out").innerHTML = `<div class="big">🎯 ${u.name} ≥ ${f2(res.min)} SPD</div>
     <div class="hint">Condição: ${txt} · atual ${cur} SPD · ${res.min > cur ? "faltam +" + (res.min - cur).toFixed(2) : inside || simple ? "já cumpre (sobram " + (cur - res.min).toFixed(2) + ")" : "ESTÁ fora das faixas abaixo"}</div>` +
     (simple ? "" : `<div class="warn">⚠️ Mais SPD nem sempre ajuda (regras que dependem da ordem). Faixas de SPD que cumprem a condição:<br>${res.ranges.map((r, i) => `${r === inside ? "▶ " : "• "}${fmt(r, i)}`).join("<br>")}<br><span class="hint">Busca de 0,5 em 0,5 SPD com bordas exatas (0,01); uma faixa mais estreita que 0,5 pode não aparecer.</span></div>`);
+  };
+  // A varredura (~1000 simulações) roda em blocos de ~12 ms, com o botão mostrando o progresso: a tela não trava, e o resultado é o mesmo de solveRanges.
+  const go = $("nd_go"), it = HSREngine.solveRangesIter(inp, slot, cond);
+  go.disabled = true; go.textContent = "⏳ Calculando… 0%"; $("nd_out").innerHTML = "";
+  const pump = () => {
+    try {
+      const t0 = performance.now(); let r;
+      do { r = it.next(); } while (!r.done && performance.now() - t0 < 12);
+      if (!r.done) { go.textContent = `⏳ Calculando… ${Math.round(r.value * 100)}%`; setTimeout(pump, 0); return; }
+      go.disabled = false; go.textContent = "Calcular SPD necessária"; show(r.value);
+    } catch (e) { go.disabled = false; go.textContent = "Calcular SPD necessária"; $("nd_out").innerHTML = `<span class="err">❌ Erro no cálculo: ${String(e.message || e).replace(/[&<>]/g, "")}</span>`; }
+  };
+  setTimeout(pump, 0);
 };
 fill();
 })();

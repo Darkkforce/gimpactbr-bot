@@ -44,6 +44,11 @@ cd vel && npm install && npm test
 - `test/kits.test.js` — catálogo, nomes, validador, personagem novo só com dados, mecânica nova.
 - `test/ui.test.js` — abre o `index.html` real num DOM simulado (jsdom) e usa a tela; falha em qualquer erro de JavaScript. Sem `jsdom` instalado, é pulado.
 
+## Buffs de SPD de regras: renovam e aceitam SPD base
+
+- **Renovam:** a mesma regra com o mesmo buff (ex.: `spd20x2` disparando a cada ação) **renova** o buff em vez de somar um novo a cada disparo (antes, `spd20x2` deixava 2 buffs ativos: SPD 100 virava 140; agora fica 120). Isso mudou resultados de cenários antigos que usavam regras assim.
+- **SPD base:** `spd20x2` continua aplicando o % sobre a **SPD digitada** (a tela avisa). No jogo o % de SPD incide na **SPD base** do personagem: `spd20b102x2` = +20% da base 102 = **+20,4 fixos** por 2 ações (SPD 100 → 120,4; SPD 160 → 180,4). `spdBuffs` do motor também aceitam `base` junto de `p`. Os kits já usavam `base × pct`.
+
 ## Comportamentos que mudaram nesta refatoração
 
 - **Duas unidades com o kit da Rin** agora têm uma Gem cada (antes dividiam uma só).

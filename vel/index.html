@@ -107,7 +107,7 @@ body{padding-right:calc(var(--pw) + 18px)}
   <h2 style="margin-top:0">⏩ Avanços durante a luta</h2>
   <label>Quando alguém agir, avança alguém</label>
   <div id="rules"></div>
-  <div class="hint" style="margin-top:3px">Atalhos entram no último “valor” tocado; valores se somam (eagle+ddd5). Use extra4 para turnos extras, sp4 / sp-1 para dar ou gastar SP, -20 para atrasar e spd20x2 para SPD +20% por 2 ações. “Durante o turno” acontece logo após a ação, antes dos turnos extras; “após o turno”, depois de tudo. Toque em ＋ numa ação da simulação para criar uma regra ali.</div>
+  <div class="hint" style="margin-top:3px">Atalhos entram no último “valor” tocado; valores se somam (eagle+ddd5). Use extra4 para turnos extras, sp4 / sp-1 para dar ou gastar SP, -20 para atrasar, spd20x2 para SPD +20% por 2 ações (o % incide na SPD que você digitou) e spd20b102x2 para +20% da SPD <b>base</b> 102 (= +20,4 fixos, como no jogo). “Durante o turno” acontece logo após a ação, antes dos turnos extras; “após o turno”, depois de tudo. Toque em ＋ numa ação da simulação para criar uma regra ali.</div>
   <div id="chips"></div>
 </div>
 <div id="warn"></div>
@@ -122,7 +122,7 @@ body{padding-right:calc(var(--pw) + 18px)}
       <div id="dbrow" hidden><select id="dbsel"></select><button class="add" id="dbadd" type="button">+ adicionar</button></div></div>
   </div>
   <label>Invocações — nome, SPD (ou % da SPD do dono) e dono</label><div id="sm"></div>
-  <div class="hint" style="margin:6px 0 0">Para criar um avanço, atraso, turno extra ou SP numa ação, toque em <b>＋</b> ao lado dela (✎ edita, ✖ remove). Valores: eagle, ddd1–5, extra4, sp4 / sp-1, -20 (atraso), spd20x2.</div>
+  <div class="hint" style="margin:6px 0 0">Para criar um avanço, atraso, turno extra ou SP numa ação, toque em <b>＋</b> ao lado dela (✎ edita, ✖ remove). Valores: eagle, ddd1–5, extra4, sp4 / sp-1, -20 (atraso), spd20x2, spd20b102x2 (SPD base 102).</div>
 </div>
 <div class="card" id="simCard"><div class="wrap" id="sim"></div></div>
 <div class="row"><button class="add" id="share" type="button">🔗 Copiar link</button><button class="add" id="shcode" type="button">📋 Copiar código</button></div>
@@ -150,6 +150,9 @@ const focusName = () => $("nome").value.trim() || "Você";
 //   HSRApp.on("restore", (o) => …)   o módulo lê de volta os seus campos (roda depois de a tela principal ser restaurada)
 //   HSRApp.input() monta a entrada do motor a partir da tela · HSRApp.names() nomes dos aliados · HSRApp.rerender() · HSRApp.snap()/restore(o) salvar/voltar o cenário
 //   HSRApp.card é o card da simulação: módulos colocam os seus cards antes/depois dele
+// Digitar nos campos redesenha só depois de uma pausa (150 ms): cada render refaz a simulação inteira. Cliques e mudanças de seleção chamam render() direto, que cancela a espera.
+let renderTimer = 0;
+const renderSoon = () => { clearTimeout(renderTimer); renderTimer = setTimeout(render, 150); };
 window.HSRApp = (() => {
   const L = { render: [], snap: [], restore: [] };
   return { version: 1, labels: LBL, card: $("sim").closest(".card"), on: (ev, fn) => { L[ev].push(fn); }, emit: (ev, a) => L[ev].forEach((f) => f(a)),
@@ -169,7 +172,7 @@ function mkRows(id, n, pre, defs, ext) {
     d.innerHTML = `<input placeholder="${pre} ${i + 1}" value="${a[0]}" maxlength="20" autocomplete="off"><input type="number" inputmode="decimal" min="1" step="any" placeholder="SPD" value="${a[1]}">${ext ? '<input class="x" placeholder="avanço de início (vonwacq, gmoj, 40)" title="avanço no início da luta (vonwacq, gmoj, 40)" autocapitalize="off" autocomplete="off">' : ""}`;
     box.appendChild(d);
   }
-  box.addEventListener("input", render);
+  box.addEventListener("input", renderSoon);
 }
 const readRows = (id, pre) => [...$(id).querySelectorAll(".u")].map((d, i) => {
   const [a, b, c, e] = d.querySelectorAll("input"), s = Number(String(b.value).replace(",", "."));
@@ -192,6 +195,7 @@ function buildInput(r0) {
 }
 
 function render() {
+  clearTimeout(renderTimer);
   if ($("modo").value === "rin") return; // modo "Tuning": a interface é do rin.js
   refreshSel();
   const r = compute();
@@ -256,7 +260,7 @@ function render() {
     const j = rows.findIndex((e) => e.en >= e.enMax), rd = I.cur >= I.max ? "⚡ pronta desde o início" : j >= 0 ? `⚡ pronta após a ${rows[j].n}ª ação (AV ${rows[j].av.toFixed(1)})` : "não enche no período";
     return `<div class="enr"><span class="nm" style="color:${uc(u)}">${esc(u.name)}</span><div class="eb" title="início ${I.cur} · fim ${last} / ${I.max}"><i class="f" style="width:${p(last)}%;background:${uc(u)}"></i><i class="t" style="left:${p(I.cur)}%"></i></div><span class="et">${I.cur} → ${last}/${I.max}</span><span class="rd">${rd}</span></div>`;
   }).join("") : "";
-  $("sim").innerHTML = ordHtml + enHtml + h + `</table>` + tlHtml + (sim.truncated ? `<div class="warn">⚠️ A simulação parou no limite de segurança (250 ações) e ainda havia ações dentro do AV pedido: a tabela está incompleta. Reduza o AV/ciclos ou desligue as ações extras.</div>` : "") + (ev.some((e) => e.tie) ? `<div class="hint" style="margin-top:4px">⚖ Empate de AV: duas unidades no mesmo AV. Quem agiu primeiro vem da regra “Empate de AV” no topo — troque para “Inimigos primeiro” para ver o pior caso.</div>` : "") + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Botão ao lado da ação: Básico +1 · Skill −1 (os kits mudam esses valores); Ults pelo ⚡. Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.${sim.hasGem ? " 💎 = Gem Energy da Rin." : ""}</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div><div class="hint" style="margin-top:4px">🏃 SPD em batalha (início): ${esc(sim.spdStart.map((u) => `${u.name} ${Math.round(u.spd * 100) / 100}`).join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
+  $("sim").innerHTML = ordHtml + enHtml + h + `</table>` + tlHtml + ((inp.rules || []).some((r) => (r.spd || []).some((m) => m.b == null)) ? `<div class="warn">ℹ️ Regra de SPD% sem SPD base (ex.: spd20x2): o % incide sobre a SPD que você digitou, e no jogo ele incide na SPD <b>base</b>. Para isso, informe a base na regra: <b>spd20b102x2</b> (102 = SPD base do personagem).</div>` : "") + (sim.truncated ? `<div class="warn">⚠️ A simulação parou no limite de segurança (250 ações) e ainda havia ações dentro do AV pedido: a tabela está incompleta. Reduza o AV/ciclos ou desligue as ações extras.</div>` : "") + (ev.some((e) => e.tie) ? `<div class="hint" style="margin-top:4px">⚖ Empate de AV: duas unidades no mesmo AV. Quem agiu primeiro vem da regra “Empate de AV” no topo — troque para “Inimigos primeiro” para ver o pior caso.</div>` : "") + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Botão ao lado da ação: Básico +1 · Skill −1 (os kits mudam esses valores); Ults pelo ⚡. Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.${sim.hasGem ? " 💎 = Gem Energy da Rin." : ""}</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div><div class="hint" style="margin-top:4px">🏃 SPD em batalha (início): ${esc(sim.spdStart.map((u) => `${u.name} ${Math.round(u.spd * 100) / 100}`).join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
   HSRApp.emit("render", { r, inp, sim });
 }
 
@@ -316,7 +320,7 @@ function addRule() {
   $("rules").appendChild(d); refreshSel(true); return d;
 }
 const ph = (d) => { d.querySelector(".n").placeholder = d.querySelector(".q").value === "av" ? "AV (ex.: 62.5 ou 62.5, 130)" : "na ação nº (vazio = toda)"; };
-$("rules").addEventListener("input", render);
+$("rules").addEventListener("input", renderSoon);
 $("rules").addEventListener("click", (e) => { const b = e.target.closest(".rm"); if (!b) return; b.closest(".rl").remove(); if (!$("rules").children.length) addRule(); render(); });
 // copiar link: guarda o setup inteiro (modo, foco, aliados, inimigos, regras) no endereço
 function snap() {
@@ -422,7 +426,7 @@ $("sim").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.
 mkRows("al", 3, "Aliado", [], true);
 mkRows("in", 5, "Inimigo", []);
 for (let i = 0; i < 2; i++) { const d = document.createElement("div"); d.className = "u"; d.innerHTML = `<input placeholder="Invocação ${i + 1}" maxlength="20" autocomplete="off"><input type="number" inputmode="decimal" min="1" step="any" placeholder="SPD ou %"><select><option value="">sem dono</option><option value="0">dono: foco</option><option value="1">dono: aliado 1</option><option value="2">dono: aliado 2</option><option value="3">dono: aliado 3</option></select>`; $("sm").appendChild(d); }
-$("sm").addEventListener("input", render); $("sm").addEventListener("change", render);
+$("sm").addEventListener("input", renderSoon); $("sm").addEventListener("change", render);
 
 // pré-preenchimento: ?m=moc&s=160&c=1&f=vonwacq,2eagle  ou  start_param do Mini App: moc_160_1_vonwacq-2eagle (p = "+")
 (function init() {
@@ -443,7 +447,7 @@ $("sm").addEventListener("input", render); $("sm").addEventListener("change", re
   grp.forEach((ns, v) => { const d = addRule(); d.querySelector(".n").value = ns.join(","); d.querySelector(".v").value = String(v); });
   const X = q.get("x"); if (X) { try { restore(JSON.parse(decodeURIComponent(escape(atob(X))))); } catch (e) {} }
 })();
-["modo", "spd", "ciclos", "ini", "nome", "tie"].forEach((id) => $(id).addEventListener("input", render));
+["modo", "spd", "ciclos", "ini", "nome", "tie"].forEach((id) => $(id).addEventListener("input", renderSoon));
 function syncMode() { const as = $("modo").value === "as"; $("clab").textContent = as ? "AV limite" : "Ciclos"; $("ciclos").placeholder = as ? "AV" : "1º"; }
 $("modo").addEventListener("change", () => { const was = $("clab").textContent === "AV limite"; syncMode(); if (was !== ($("modo").value === "as")) $("ciclos").value = ""; fillDb(); render(); });
 $("vg").addEventListener("click", (e) => { if (tg && tg.openTelegramLink) { e.preventDefault(); tg.openTelegramLink("https://t.me/StarRailBR"); } });

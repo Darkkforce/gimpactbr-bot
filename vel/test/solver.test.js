@@ -35,7 +35,24 @@ assert.deepStrictEqual(solveRanges(mk([50, 100]), 0, A3, { lo: 120, hi: 200 }).r
 // caso real (cenário 680 do gerador): a condição vale, QUEBRA numa fresta estreita e volta a valer — antes só aparecia "instável"
 const { inp } = makeScenario(680, resolve), C = { type: "before", k: 3, m: 3, vs: 10 }, ok = check(inp, 2, C);
 r = solveRanges(inp, 2, C, { hi: 300 });
-assert.deepStrictEqual(r.ranges, [[94.99, 97.73], [98.11, 300]]); assert.strictEqual(r.open, true);
+assert.deepStrictEqual(r.ranges, [[94.99, 97.73], [98.14, 300]]); assert.strictEqual(r.open, true);
 assert.strictEqual(solve(inp, 2, C, 300).stable, false); assert.strictEqual(solve(inp, 2, C, 300).spd, r.min);
-for (const [v, want] of [[94.98, false], [94.99, true], [97.73, true], [97.74, false], [98.10, false], [98.11, true]]) assert.strictEqual(ok(v), want, `SPD ${v}`);   // cada borda confere na simulação
-console.log("ok — empates marcados/configuráveis · truncamento sinalizado · solver por faixas (bordas exatas, janelas)");
+for (const [v, want] of [[94.98, false], [94.99, true], [97.73, true], [97.74, false], [98.13, false], [98.14, true]]) assert.strictEqual(ok(v), want, `SPD ${v}`);   // cada borda confere na simulação
+
+// ── parada antecipada: o ok(v) do solver (que para na ação que decide) dá o MESMO resultado de simular o AV inteiro ──
+const refOk = (inp, slot, cond) => (v) => {   // referência: simulação completa, sem `stop`
+  const s = simulate(inp, { spd: { slot, value: v }, base: cond.type === "acts" ? cond.av : undefined }), mine = s.ev.filter((e) => !e.mark && !e.x && e.slot === slot);
+  if (cond.type === "acts") return mine.filter((e) => e.av <= cond.av + 1e-9).length >= cond.n;
+  const a = mine.find((e) => e.n === cond.k); if (!a) return false;
+  const b = s.ev.find((e) => !e.mark && !e.x && e.slot === cond.vs && e.n === cond.m);
+  return !b || s.ev.indexOf(a) < s.ev.indexOf(b);
+};
+let checked = 0;
+for (let seed = 1; seed <= 120; seed++) {
+  const { inp: I } = makeScenario(seed, resolve), slots = I.units.map((u) => u.slot), slot = slots[seed % slots.length], other = slots.find((q) => q !== slot);
+  const conds = [{ type: "acts", n: 1 + (seed % 5), av: I.base }, { type: "before", k: 1 + (seed % 3), m: 1 + ((seed >> 1) % 3), vs: other }, { type: "before", k: 2, m: 2, vs: slot }];   // o último: mesma unidade, k = m (mesma ação nos dois lados)
+  for (const c of conds) { const fast = check(I, slot, c), ref = refOk(I, slot, c); for (const v of [30, 80, 100, 125, 170, 260]) { assert.strictEqual(fast(v), ref(v), `parada antecipada difere: seed ${seed} ${JSON.stringify(c)} SPD ${v}`); checked++; } }
+}
+// solveRangesIter: progresso crescente até 1 e o mesmo resultado de solveRanges
+{ const { solveRangesIter } = require("../engine.js"), g = solveRangesIter(inp, 2, C, { hi: 300 }); let prev = 0, x; while (!(x = g.next()).done) { assert(x.value >= prev && x.value <= 1); prev = x.value; } assert.strictEqual(prev, 1); assert.deepStrictEqual(x.value, solveRanges(inp, 2, C, { hi: 300 })); }
+console.log(`ok — empates marcados/configuráveis · truncamento sinalizado · solver por faixas (bordas exatas, janelas) · parada antecipada = simulação completa (${checked} pontos) · solveRangesIter`);

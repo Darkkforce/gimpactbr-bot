@@ -41,7 +41,8 @@ function buildRules(rows) {
     if (!vtxt) continue;
     if (/vonwacq/i.test(vtxt)) return { err: "Vonwacq é avanço de início de luta: use o campo “início”." };
     let pct = 0, extra = 0, spDelta = 0; const spdm = [];
-    for (const t of vtxt.split(/[\s+]+/).filter(Boolean)) { const m = t.match(/^extra(\d+)?$/i); if (m) { extra += m[1] ? Number(m[1]) : 1; continue; } const pm = t.match(/^sp(-?\d+)$/i); if (pm) { spDelta += Number(pm[1]); continue; } const sm = t.match(/^spd(-?\d+(?:\.\d+)?)(?:x(\d+))?$/i); if (sm) { spdm.push({ p: Number(sm[1]), n: sm[2] ? Number(sm[2]) : 0 }); continue; } const x = atom(t); if (x === null) return { err: `Avanço inválido: ${t}` }; pct += x; }
+    // valores: spd20x2 = +20% sobre a SPD digitada · spd20b102x2 = +20% da SPD BASE 102 (= +20,4 fixos, como no jogo)
+    for (const t of vtxt.split(/[\s+]+/).filter(Boolean)) { const m = t.match(/^extra(\d+)?$/i); if (m) { extra += m[1] ? Number(m[1]) : 1; continue; } const pm = t.match(/^sp(-?\d+)$/i); if (pm) { spDelta += Number(pm[1]); continue; } const sm = t.match(/^spd(-?\d+(?:\.\d+)?)(?:b(\d+(?:\.\d+)?))?(?:x(\d+))?$/i); if (sm) { const o = { p: Number(sm[1]), n: sm[3] ? Number(sm[3]) : 0 }; if (sm[2] !== undefined) { o.b = Number(sm[2]); if (!(o.b > 0)) return { err: `SPD base inválida: ${t}` }; } spdm.push(o); continue; } const x = atom(t); if (x === null) return { err: `Avanço inválido: ${t}` }; pct += x; }
     const og = R.o === "=" ? R.q : R.o;
     if (/eagle/i.test(vtxt) && (R.t === "team" || (og !== "av" && og !== R.t))) return { err: "Eagle só avança quem o usa: origem e alvo precisam ser o mesmo personagem." };
     const T = R.t === "team" ? -3 : Number(R.t), O = R.o === "=" ? -1 : Number(R.o), W = R.w;

@@ -91,25 +91,41 @@ const card = document.createElement("div"); card.className = "card"; card.id = "
 card.innerHTML = `<h2 style="margin-top:0">📈 Gráficos e comparação</h2>
 <details id="vz_sp" open><summary class="hint" style="cursor:pointer">Curva de SP</summary><div id="vz_spc"></div></details>
 <details id="vz_st" style="margin-top:6px"><summary class="hint" style="cursor:pointer">Degraus de SPD — quantas ações cada SPD dá</summary>
-  <div class="hint" style="margin:4px 0">Refaz a simulação variando só a SPD da unidade escolhida (±20%), com as regras e kits do cenário. Os números no gráfico são a menor SPD que alcança cada nova ação.</div>
-  <select id="vz_u"></select><div id="vz_stc"></div></details>
+  <div class="hint" style="margin:4px 0">Refaz a simulação variando só a SPD da unidade escolhida (±20%), com as regras e kits do cenário. Os números no gráfico são a menor SPD que alcança cada nova ação. É um cálculo mais pesado: roda só quando você toca no botão.</div>
+  <select id="vz_u"></select><div class="row"><button class="add" id="vz_stb" type="button">📊 Calcular degraus</button></div><div class="hint" id="vz_stn" style="display:none"></div><div id="vz_stc"></div></details>
 <details id="vz_ab" style="margin-top:6px"><summary class="hint" style="cursor:pointer">Comparar cenários A × B</summary>
   <div class="hint" style="margin:4px 0">Fixe o cenário atual como <b>A</b>, mude o que quiser (SPD, regras, kits…) e veja abaixo o que muda no novo cenário (B).</div>
   <div class="row"><button class="add" id="vz_pin" type="button">📌 Fixar cenário atual como A</button><button class="add" id="vz_back" type="button" style="display:none">↩ Voltar ao A</button></div>
   <div id="vz_abc"></div></details>`;
 App.card.after(card);
-let last = null, pinned = null;
+let last = null, pinned = null, stCache = null;   // stCache: último degrau calculado { sig (cenário + unidade), html }
+// Assinatura do cenário: se mudar depois do cálculo, o gráfico fica marcado como desatualizado (nada é recalculado sozinho).
+const sigOf = (inp, slot) => JSON.stringify([slot, inp.units, (inp.rules || []).map(({ el, ...x }) => x), inp.base, inp.tieBreak, inp.names, inp.labels, inp.kits, inp.ults, inp.energy, inp.ultList, inp.spdBuffs, inp.ultAdv, inp.skillAdv, inp.sp], (k, v) => (v instanceof Set ? [...v] : v));
+const calcStairs = () => {
+  if (!last) return; const { inp } = last, slot = Number($("vz_u").value), sig = sigOf(inp, slot), b = $("vz_stb");
+  b.disabled = true; b.textContent = "⏳ Calculando…";
+  setTimeout(() => {   // deixa a tela pintar o "calculando" antes de ocupar a thread
+    const S = stairs(root.HSREngine, inp, slot);
+    stCache = { sig, html: S ? svgStairs(S) + `<div class="hint">Base: ${inp.base} AV · ${S.breaks.length ? S.breaks.length + " degrau(s) entre " + S.lo + " e " + S.hi + " SPD" : "nenhuma ação a mais/menos nessa faixa de SPD"}.</div>` : "" };
+    b.disabled = false; redraw();
+  }, 20);
+};
 const redraw = () => {
   if (!last) { card.style.display = "none"; return; } card.style.display = "";
   const { inp, sim } = last, spOk = sim.usesSP;
   $("vz_spc").innerHTML = spOk ? svgSP(spSeries(sim), sim.spMax, inp.base) + `<div class="hint">Cada ponto é uma ação de aliado (SP depois dela). Ponto vermelho = faltou SP para a Skill.</div>` : `<div class="hint">Use os rótulos B/S/U nas ações para ver a curva de SP.</div>`;
   const sel = $("vz_u"), cur = sel.value; sel.innerHTML = inp.units.map((u) => `<option value="${u.slot}">${u.k === 2 ? "👾 " : u.k === 3 ? "🔹 " : ""}${esc(u.name)} — ${r2(u.spd)} SPD</option>`).join(""); if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
-  if ($("vz_st").open) { const S = stairs(root.HSREngine, inp, Number(sel.value)); $("vz_stc").innerHTML = S ? svgStairs(S) + `<div class="hint">Base: ${inp.base} AV · ${S.breaks.length ? S.breaks.length + " degrau(s) entre " + S.lo + " e " + S.hi + " SPD" : "nenhuma ação a mais/menos nessa faixa de SPD"}.</div>` : ""; }
+  if ($("vz_st").open) {
+    const fresh = !!stCache && stCache.sig === sigOf(inp, Number(sel.value)), b = $("vz_stb"), n = $("vz_stn"), c = $("vz_stc");
+    c.innerHTML = stCache ? stCache.html : ""; c.style.opacity = stCache && !fresh ? "0.45" : "";
+    if (!b.disabled) { b.style.display = fresh ? "none" : ""; b.textContent = stCache ? "🔄 Recalcular degraus" : "📊 Calcular degraus"; }
+    n.style.display = stCache && !fresh ? "" : "none"; n.textContent = "⚠️ O cenário mudou desde o último cálculo: o gráfico abaixo está desatualizado. Toque em Recalcular.";
+  }
   $("vz_back").style.display = pinned ? "" : "none"; $("vz_pin").textContent = pinned ? "📌 Fixar o atual como novo A" : "📌 Fixar cenário atual como A";
   $("vz_abc").innerHTML = pinned ? `<div class="hint" style="margin-top:4px">A fixado às ${pinned.at}. Diferenças do atual (B) em relação ao A:</div>` + diffHtml(diffRuns(pinned.sum, summary(sim))) : "";
 };
 App.on("render", (ctx) => { last = ctx; redraw(); });
-$("vz_st").addEventListener("toggle", redraw); $("vz_u").addEventListener("change", redraw);
+$("vz_st").addEventListener("toggle", redraw); $("vz_u").addEventListener("change", redraw); $("vz_stb").onclick = calcStairs;
 $("vz_pin").onclick = () => { if (!last) return; pinned = { snap: JSON.parse(JSON.stringify(App.snap())), sum: summary(last.sim), at: new Date().toLocaleTimeString().slice(0, 5) }; redraw(); };
 $("vz_back").onclick = () => { if (pinned) { App.restore(JSON.parse(JSON.stringify(pinned.snap))); App.rerender(); } };
 })(typeof window !== "undefined" ? window : globalThis);

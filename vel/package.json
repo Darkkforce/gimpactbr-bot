@@ -3,7 +3,9 @@
   "private": true,
   "description": "Simulador de velocidade/turnos do HSR (Mini App do Telegram) — só os testes usam Node; o site é estático.",
   "scripts": {
-    "test": "node engine.test.js && node rin.test.js && node test/golden.test.js && node test/solver.test.js && node test/model.test.js && node test/viz.test.js && node test/kits.test.js && node test/ui.test.js"
+    "test": "node engine.test.js && node rin.test.js && node test/golden.test.js && node test/gold.test.js && node test/solver.test.js && node test/model.test.js && node test/viz.test.js && node test/kits.test.js && node test/ui.test.js"
   },
-  "devDependencies": { "jsdom": "^26.0.0" }
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
 }

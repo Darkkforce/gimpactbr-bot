@@ -13,7 +13,7 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     beforeParse(win) { win.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve([]) }); } });   // jsdom não tem fetch (o enemies.json opcional do index.html usa)
   const w = dom.window, $ = (id) => w.document.getElementById(id);
   await new Promise((r) => (w.document.readyState === "complete" ? r() : w.addEventListener("load", r)));
-  const fire = (el, type = "input") => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+  const fire = (el, type = "input") => { el.dispatchEvent(new w.Event(type, { bubbles: true })); if (type === "input") w.render(); };   // o render ao digitar espera 150 ms (debounce): aqui descarrega na hora
   const set = (id, v, type) => { $(id).value = v; fire($(id), "input"); if (type && type !== "input") fire($(id), type); };   // como no navegador: um <select> dispara input e depois change
 
   // 1) carrega e calcula
@@ -57,13 +57,14 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
   set("spd", "500"); set("ciclos", "60"); assert(/parou no limite de segurança/.test($("sim").textContent), "aviso de truncamento não apareceu");
   set("spd", "100"); set("ciclos", "1"); assert(!/parou no limite/.test($("sim").textContent), "aviso de truncamento apareceu sem motivo");
 
+  const waitNd = async () => { for (let i = 0; i < 600 && $("nd_go").disabled; i++) await new Promise((r) => setTimeout(r, 10)); assert(!$("nd_go").disabled, "o cálculo de SPD necessária não terminou"); };   // roda em blocos (setTimeout): espera o botão voltar
   // 5d) calculadora de SPD necessária: caminho simples e caminho com faixas (solver trocado por um resultado com janela)
-  $("nd_c").value = "acts"; fire($("nd_c"), "change"); set("nd_n", "3"); $("nd_go").click();
+  $("nd_c").value = "acts"; fire($("nd_c"), "change"); set("nd_n", "3"); $("nd_go").click(); await waitNd();
   assert(/🎯/.test($("nd_out").textContent) && !/Faixas/.test($("nd_out").textContent), "resultado simples esperado: " + $("nd_out").textContent.slice(0, 160));
-  const real = w.HSREngine.solveRanges; w.HSREngine.solveRanges = () => ({ ranges: [[94.99, 97.73], [98.11, 300]], min: 94.99, open: true, hi: 300 });
-  $("nd_go").click(); const nd = $("nd_out").textContent;
+  const real = w.HSREngine.solveRangesIter; w.HSREngine.solveRangesIter = function* () { return { ranges: [[94.99, 97.73], [98.11, 300]], min: 94.99, open: true, hi: 300 }; };
+  $("nd_go").click(); await waitNd(); const nd = $("nd_out").textContent;
   assert(/94\.99/.test(nd) && /97\.73/.test(nd) && /98\.11/.test(nd) && /Faixas/.test(nd), "faixas não apareceram: " + nd.slice(0, 200));
-  assert(/▶ 94\.99/.test(nd) || /ESTÁ fora|já cumpre/.test(nd), "faltou indicar onde a SPD atual está"); w.HSREngine.solveRanges = real;
+  assert(/▶ 94\.99/.test(nd) || /ESTÁ fora|já cumpre/.test(nd), "faltou indicar onde a SPD atual está"); w.HSREngine.solveRangesIter = real;
 
   // 5e) gráficos e comparação A × B (viz.js)
   assert(/Use os rótulos/.test($("vz_spc").textContent), "sem rótulos, deveria avisar em vez de desenhar");
@@ -71,8 +72,9 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
   assert($("vz_spc").querySelector("svg path") && $("vz_spc").querySelectorAll("circle").length >= 1, "curva de SP não foi desenhada");
   assert(!/NaN|undefined/.test($("vz_spc").innerHTML), "SVG de SP com valor inválido");
   $("vz_st").open = true; $("vz_st").dispatchEvent(new w.Event("toggle"));
+  assert(!$("vz_stc").querySelector("svg"), "degraus não devem ser calculados sozinhos"); $("vz_stb").click(); await new Promise((r) => setTimeout(r, 80));   // sob demanda: só ao tocar no botão
   assert($("vz_stc").querySelector("svg") && /atual 100/.test($("vz_stc").textContent), "degraus de SPD não apareceram: " + $("vz_stc").textContent.slice(0, 120));
-  set("spd", "130"); assert(/atual 130/.test($("vz_stc").textContent), "degraus não acompanham a SPD");
+  set("spd", "130"); assert(/desatualizado/.test($("vz_stn").textContent) && !/atual 130/.test($("vz_stc").textContent), "degraus deveriam ficar marcados como desatualizados"); $("vz_stb").click(); await new Promise((r) => setTimeout(r, 80)); assert(/atual 130/.test($("vz_stc").textContent) && $("vz_stn").style.display === "none", "Recalcular não atualizou os degraus");
   set("spd", "100"); $("vz_pin").click(); assert(/A fixado/.test($("vz_abc").textContent) && /Sem diferenças/.test($("vz_abc").textContent), "logo após fixar, não deve haver diferença");
   set("spd", "150"); assert(/ações \(\+/.test($("vz_abc").textContent), "mudar a SPD deveria mostrar ações a mais: " + $("vz_abc").textContent.slice(0, 160));
   $("vz_back").click(); assert.strictEqual($("spd").value, "100", "↩ Voltar ao A não restaurou a SPD");

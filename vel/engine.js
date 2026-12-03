@@ -1,11 +1,12 @@
 // vel/engine.js — motor do simulador de turnos (puro: sem DOM). Extraído do index.html sem mudar o comportamento.
 // simulate(inp[, opt]):  inp = { units, rules, base, names, labels, sp? }  ->  { ev, units, ign, usesSP, sp }
 //   units: [{ name, spd, k (0 foco, 1 aliado, 2 inimigo, 3 invocação), i, slot, S (avanço de início %), own?, pc? }]
-//   rules: [{ a, o, t, ns, pct, extra, spd, sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   spdBuffs: [{ slot, f|p, turns, on: "start"|"after", n }]   ults: { "slot:n": 0..5 }
+//   rules: [{ a, o, t, ns, pct, extra, spd: [{ p, n, b? }] (p = % de SPD; b = SPD base: com b o buff vale b × p/100 fixos, sem b o % incide na SPD digitada), sp, w, avs, ri }]   labels: { "slot:n": "B"|"S"|"S2".."S5"|"U" }   kits: [{ slot, kit }]   spdBuffs: [{ slot, f|p (+ base opcional: p% da SPD base), turns, on: "start"|"after", n }]   ults: { "slot:n": 0..5 }
 //   ultAdv?: { <slot>: { all (% de avanço em todos os aliados quando esse personagem usa a Ult: DDD), self (% nele mesmo: Eagle) } }   skillAdv?: { <slot>: slot do aliado que a Skill avança (kits com S.adv: Sparkle) }
 //   energy?: { startPct? (% da Energia máxima no início da luta; padrão 50), cfg: { <slot>: { start (Energia inicial extra), err (% de regeneração) } } } — liga o modelo de Energia (kit.energy = { max, B, S, U, ally?, fu?, start? })
 //   ultList?: { "slot:n": [{ slot (quem usa a Ult), at (0 = antes de gastar SP · 1..5 = depois do uso nº da Skill · 9 = no fim) }] } — Ults fora do turno, quantas quiser (com Energia: ⚠ se faltar)
 //   opt:   { spd: { slot, value }, base }  — sobrescreve a SPD de uma unidade / o limite de AV (usado pelo solve)
+//          stop?: (e) => bool — chamada a cada ação (e = linha do evento já registrada); true encerra a simulação ali (usado pelo solver para parar quando a condição já se decidiu)
 (function (root) {
 const MECH = typeof module !== "undefined" ? require("./mechanics.js") : root.HSRMech;
 const SP0 = { start: 3, max: 5 };
@@ -143,10 +144,11 @@ function simulate(inp, opt) {
   const fire = (ru, T, src) => {
     const ts = ru.t === -3 ? U.filter((u) => u.slot >= 0 && u.slot <= 3) : U.filter((u) => u.slot === ru.t); if (!ts.length) return;
     if (ru.pct) ts.forEach((t) => { t.next = Math.max(T, t.next - (100 * ru.pct) / t.spd); });
-    if (ru.spd && ru.spd.length) ts.forEach((t) => { ru.spd.forEach((m) => t.mods.push({ p: m.p, left: m.n || 1e9 })); chg(t, T); });
+    // SPD de regra: mesma regra + mesmo buff renova (não soma), como os buffs de kit (src por regra)
+    if (ru.spd && ru.spd.length) ts.forEach((t) => { ru.spd.forEach((m, mi) => { const src = `regra:${ru.ri != null ? ru.ri : rules.indexOf(ru)}:${mi}`; t.mods = t.mods.filter((x) => x.src !== src); t.mods.push(m.b != null ? { p: 0, f: (m.b * m.p) / 100, left: m.n || 1e9, src } : { p: m.p, left: m.n || 1e9, src }); }); chg(t, T); });
     if (ru.extra) ts.forEach((t) => xtra.set(t, (xtra.get(t) || 0) + ru.extra));
     if (ru.sp) sp.cur = Math.max(0, Math.min(sp.max, sp.cur + ru.sp));
-    const what = [ru.pct ? (ru.pct > 0 ? `+${ru.pct}%` : `atraso ${-ru.pct}%`) : "", ...(ru.spd || []).map((m) => `SPD ${m.p > 0 ? "+" : ""}${m.p}%${m.n ? " x" + m.n : ""}`), ru.extra ? `+${ru.extra} extra` : "", ru.sp ? `${ru.sp > 0 ? "+" : ""}${ru.sp} SP` : ""].filter(Boolean).join(" ");
+    const what = [ru.pct ? (ru.pct > 0 ? `+${ru.pct}%` : `atraso ${-ru.pct}%`) : "", ...(ru.spd || []).map((m) => `SPD ${m.p > 0 ? "+" : ""}${m.p}%${m.b != null ? " da base " + m.b : ""}${m.n ? " x" + m.n : ""}`), ru.extra ? `+${ru.extra} extra` : "", ru.sp ? `${ru.sp > 0 ? "+" : ""}${ru.sp} SP` : ""].filter(Boolean).join(" ");
     ev.push({ mark: true, av: T, ri: ru.ri, text: `↳ ${ru.o >= 0 ? nm[ru.o] : src}: ${what} > ${ru.t === -3 ? "time todo" : ts[0].name}${ru.t !== -3 && ru.pct ? ` (age em ${ts[0].next.toFixed(1)} AV)` : ""}` });
   };
   // Avanços causados no MEIO de uma ação (Ult com DDD/Eagle, Skill da Sparkle) ficam numa fila e valem quando a ação acaba: o próximo turno de quem está agindo só é calculado no fim da ação e apagaria o avanço.
@@ -172,7 +174,7 @@ function simulate(inp, opt) {
     if (b.mode === "kit") BF.push({ slot: +q, f, turns: b.turns, on: "enh", src });   // renova depois da Skill aprimorada
   });
   (inp.spdBuffs || []).forEach((b) => BF.push({ ...b, src: b.src || "manual" }));
-  const addMod = (t, b, T, own) => { t.mods = t.mods.filter((m) => m.src !== b.src); t.mods.push({ p: b.p || 0, f: b.f || 0, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src }); chg(t, T); };
+  const addMod = (t, b, T, own) => { t.mods = t.mods.filter((m) => m.src !== b.src); t.mods.push(b.base != null && b.p ? { p: 0, f: (b.base * b.p) / 100, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src } : { p: b.p || 0, f: b.f || 0, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src }); chg(t, T); };
   const bTxt = (b) => `SPD +${b.f ? fmt2(b.f) : fmt2(b.p) + "%"}${b.turns ? ` por ${b.turns} ações` : " (sempre)"} · ${b.src}`;
   BF.filter((b) => b.on === "start").forEach((b) => { const t = U.find((u) => u.slot === b.slot); if (t) { addMod(t, b, 0, false); spdInfo.push(`${t.name}: ${bTxt(b)}`); } });
   const spdStart = U.filter((u) => u.k < 2).map((u) => ({ name: u.name, spd: u.spd }));   // SPD em batalha no início (com buffs)
@@ -220,7 +222,7 @@ function simulate(inp, opt) {
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } spStep(a, e0); phase = "Fim do turno"; afterBuffs(a, T);
+    const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } spStep(a, e0); phase = "Fim do turno"; afterBuffs(a, T);
     a.next = T + 10000 / a.spd;
     if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods.filter((m) => m.left <= 0).forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
     bTick(a, T, "end");
@@ -243,8 +245,10 @@ function simulate(inp, opt) {
 // A condição como função da SPD: ok(v) simula com a unidade `slot` valendo v e diz se a condição vale.
 //   cond: { type: "acts", n, av }  ou  { type: "before", k, m, vs }
 function okFn(inp, slot, cond) {
+  // `stop`: o solver só precisa saber se a condição valeu; a simulação para na ação que decide (ev fica truncado ali, e a conta abaixo dá o mesmo resultado de simular tudo)
+  const stop = cond.type === "acts" ? (e) => e.slot === slot && e.n >= cond.n : (e) => (e.slot === slot && e.n === cond.k) || (e.slot === cond.vs && e.n === cond.m);
   return (v) => {
-    const s = simulate(inp, { spd: { slot, value: v }, base: cond.type === "acts" ? cond.av : undefined });
+    const s = simulate(inp, { spd: { slot, value: v }, base: cond.type === "acts" ? cond.av : undefined, stop });
     const mine = s.ev.filter((e) => !e.mark && !e.x && e.slot === slot);
     if (cond.type === "acts") return mine.filter((e) => e.av <= cond.av + 1e-9).length >= cond.n;
     const a = mine.find((e) => e.n === cond.k); if (!a) return false;
@@ -266,7 +270,9 @@ function solve(inp, slot, cond, hi) {
 // TODAS as faixas de SPD que cumprem a condição, com bordas exatas (0,01). Varre de `step` em `step` SPD (padrão 0,5) e refina cada
 // borda por bisseção. Faixa mais estreita que `step` pode passar despercebida. Devolve null se nenhuma SPD até `hi` cumpre.
 //   → { ranges: [[de, até], …], min, open (a última faixa vai até `hi`: mais SPD nunca atrapalha), hi }
-function solveRanges(inp, slot, cond, o) {
+// solveRangesIter é a mesma conta como gerador: cada `yield` devolve o progresso (0 a 1) e o `return` final é o resultado; a tela
+// consome em blocos curtos (sem travar) e mostra "calculando… N%". solveRanges roda tudo de uma vez, com o mesmo resultado.
+function* solveRangesIter(inp, slot, cond, o) {
   o = o || {}; const lo = o.lo || 1, hi = o.hi || 500, step = o.step || 0.5, ok = okFn(inp, slot, cond);
   const edge = (a, b, rising) => {   // a e b têm resultados opostos; acha a borda com precisão de 0,01
     let l = Math.round(a * 100), h = Math.round(b * 100);
@@ -275,16 +281,17 @@ function solveRanges(inp, slot, cond, o) {
   };
   const xs = []; for (let v = lo; v < hi - 1e-9; v += step) xs.push(Math.round(v * 100) / 100); xs.push(hi);
   const ranges = []; let start = null, prev = null, prevOk = false;
-  for (const v of xs) {
-    const r = ok(v);
+  for (let i = 0; i < xs.length; i++) {
+    const v = xs[i], r = ok(v);
     if (r && !prevOk) start = prev === null ? v : edge(prev, v, true);
     else if (!r && prevOk) { ranges.push([start, edge(prev, v, false)]); start = null; }
-    prev = v; prevOk = r;
+    prev = v; prevOk = r; yield (i + 1) / xs.length;
   }
   if (prevOk) ranges.push([start, hi]);
   return ranges.length ? { ranges, min: ranges[0][0], open: prevOk, hi } : null;
 }
+function solveRanges(inp, slot, cond, o) { const g = solveRangesIter(inp, slot, cond, o); let r; do { r = g.next(); } while (!r.done); return r.value; }
 
-const api = { simulate, solve, solveRanges, check: okFn };
+const api = { simulate, solve, solveRanges, solveRangesIter, check: okFn };
 if (typeof module !== "undefined") module.exports = api; else root.HSREngine = api;
 })(typeof window !== "undefined" ? window : globalThis);

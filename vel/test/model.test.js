@@ -11,6 +11,9 @@ let R = M.buildRules([row({ v: "ddd5" }), row({ v: "" }), row({ q: "1", n: "1,3"
 assert.strictEqual(R.err, null); assert.strictEqual(R.rules.length, 2); assert.deepStrictEqual(R.rules.map((r) => r.row), [0, 2]);   // linha vazia é ignorada; `row` aponta para a linha
 const r2 = R.rules[1]; assert.deepStrictEqual([r2.a, r2.t, r2.extra, r2.sp, r2.pct], [1, 2, 2, -1, 10]); assert.deepStrictEqual([...r2.ns], [1, 3]); assert.deepStrictEqual(r2.spd, [{ p: 20, n: 2 }]);
 assert.strictEqual(R.other, true);
+assert.deepStrictEqual(M.buildRules([row({ q: "1", n: "1", t: "1", v: "spd20b102x2" })]).rules[0].spd, [{ p: 20, n: 2, b: 102 }]);   // SPD base na regra
+assert.deepStrictEqual(M.buildRules([row({ q: "1", n: "1", t: "1", v: "spd15b101.5" })]).rules[0].spd, [{ p: 15, n: 0, b: 101.5 }]);
+assert(/SPD base inválida/.test(M.buildRules([row({ q: "1", n: "1", t: "1", v: "spd20b0" })]).err));
 R = M.buildRules([row({ v: "30" })]); assert.strictEqual(R.other, false); assert.deepStrictEqual(R.selfFw.slice(0, 3), [30, 30, 30]);       // avanço próprio em toda ação
 R = M.buildRules([row({ v: "30", n: "2" })]); assert.deepStrictEqual(R.selfFw, [0, 30]);
 R = M.buildRules([row({ q: "av", n: "62.5, 130", v: "20" })]); assert.deepStrictEqual(R.rules[0].avs, [62.5, 130]); assert.strictEqual(R.rules[0].a, -2); assert.strictEqual(R.other, true);

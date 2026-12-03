@@ -298,4 +298,15 @@ const so = mkJ(3, { "1:1": "B" }); assert.strictEqual(marks(so, /Rin: Básico \+
 // ---------- SPD em batalha no início ----------
 const ss = simulate({ units: SU, rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, f: 20, turns: 0, on: "start", n: 1, src: "m" }] });
 assert.deepStrictEqual(ss.spdStart, [{ name: "A", spd: 120 }]);   // só foco e aliados
-console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD · E1 da Sparkle · Gem Energy · E6");
+// SPD% de regra: sem base incide na SPD digitada; com base (b) vale base × p/100 fixos; o mesmo buff da mesma regra renova (não soma)
+{
+  const BU = (spd) => [{ name: "A", spd, k: 0, i: 0, slot: 0, S: 0 }, { name: "E", spd: 50, k: 2, i: 0, slot: 10, S: 0 }];
+  const fin = (spd, m) => simulate({ units: BU(spd), rules: [R({ spd: [m], ri: 0 })], base: 400, names: ["A"], labels: {} }).units[0].spd;
+  assert(Math.abs(fin(160, { p: 20, n: 2 }) - 192) < 1e-9, "sem base: +20% da SPD digitada");
+  assert(Math.abs(fin(160, { p: 20, n: 2, b: 102 }) - 180.4) < 1e-9 && Math.abs(fin(100, { p: 20, n: 2, b: 102 }) - 120.4) < 1e-9, "com base 102: +20,4 fixos, qualquer que seja a SPD digitada");
+  const sx = simulate({ units: BU(100), rules: [R({ spd: [{ p: 20, n: 2 }], ri: 0 })], base: 400, names: ["A"], labels: {} });
+  assert(Math.abs(sx.units[0].spd - 120) < 1e-9 && sx.units[0].mods.length === 1, "disparando de novo, o buff renova em vez de empilhar");
+  const sb = simulate({ units: BU(160), rules: [], base: 100, names: [], labels: {}, kits: [], spdBuffs: [{ slot: 0, p: 20, base: 102, turns: 0, on: "start", n: 1, src: "m" }] });
+  assert(Math.abs(sb.spdStart[0].spd - 180.4) < 1e-9, "spdBuffs manual com base");
+}
+console.log("ok — motor, SP e solver · kits Sparkle/Archer/Rin · Ult no turno · buffs de SPD · SPD% sobre a base · E1 da Sparkle · Gem Energy · E6");
