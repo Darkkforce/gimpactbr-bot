@@ -1,0 +1,12 @@
+{
+  "name": "gimpactbr-bot",
+  "private": true,
+  "description": "Mini Apps do Telegram do bot (site estático, sem build). Só os testes usam Node. O vel/ tem package.json e testes próprios.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "test:static": "node --test tests/static.test.js tests/check-api.test.js",
+    "serve": "node tests/serve.js"
+  },
+  "devDependencies": { "playwright": "^1.49.0" }
+}

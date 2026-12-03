@@ -1,0 +1,107 @@
+Combat Skills
+Simple Description
+Basic ATK
+Kanshou and Bakuya
+Single Target
+Deals Quantum DMG equal to 100% of Archer's ATK to one designated enemy.
+Energy
+20
+Toughness
+Single Target: 10
+SP Change
++1
+Show Skill Table
+Skill
+Caladbolg II: Fake Spiral Sword
+Single Target
+Enters the "Circuit Connection" state. Deals Quantum DMG equal to 360% of Archer's ATK to one designated enemy. After using Skill in the "Circuit Connection" state, the current turn does not end, and the DMG dealt by Archer's Skill increases by 100%. This effect can stack up to 2 time(s), lasting until he exits the "Circuit Connection" state. After actively using Skill 5 time(s) or when Skill Points are insufficient to use Skill again, exits the "Circuit Connection" state. After all enemy targets have been defeated in each wave, exits the "Circuit Connection" state.
+Energy
+30
+Toughness
+Single Target: 20
+SP Change
+-2
+Show Skill Table
+End
+Enhance
+Exits "Circuit Connection" state and ends the turn.
+Energy
+-
+Toughness
+-
+SP Change
+-
+Show Skill Table
+Ultimate
+Unlimited Blade Works
+Single Target
+Deals Quantum DMG equal to 1000% of Archer's ATK to one designated enemy and gains 2 point(s) of Charge, up to a maximum of 4.
+Energy
+5
+Toughness
+Single Target: 30
+SP Change
+-
+Show Skill Table
+Talent
+Mind's Eye (True)
+Single Target
+After Archer's teammates attack enemy targets, Archer consumes 1 Charge and immediately launches Follow-Up ATK on the primary target, dealing Quantum DMG equal to 200% of Archer's ATK and recovering 1 Skill Point. If the target is defeated before this Follow-Up ATK is launched, the Follow-Up ATK will be directed at one random enemy instead.
+Follow-Up ATK
+Unleashes an extra attack on the target. This effect is triggered automatically when requirements are met.
+Energy
+5
+Toughness
+Single Target: 10
+SP Change
+-
+Show Skill Table
+Technique
+Clairvoyance
+Technique
+Immediately attacks enemies. After entering combat, deals Quantum DMG equal to 200% of Archer's ATK to all enemies and gains 1 point(s) of Charge.
+Energy
+-
+Toughness
+Single Target: 20
+SP Change
+-
+Show Skill Table
+Bonus Ability
+Projection Magecraft
+Bonus Ability 1
+When Archer is on the field, increases the maximum Skill Point limit by 2.
+Hero of Justice
+Bonus Ability 2
+When Archer enters combat, gains 1 point(s) of Charge.
+Guardian
+Bonus Ability 3
+After allies gain a Skill Point, if there are 4 Skill Points or more, increases Archer's CRIT DMG by 120% for 1 turn(s).
+Total Stat Bonus
+ATK
+18%
+CRIT Rate
+6.7%
+Quantum DMG Boost
+22.4%
+Eidolons
+The Unreached Dream
+E1
+After using Skill 3 time(s) within one turn, recovers 2 Skill Point(s) for allies.
+The Unfulfilled Happiness
+E2
+When using Ultimate, reduces the enemy target's Quantum RES by 20%, and applies Quantum Weakness to it, lasting for 2 turn(s).
+The Untamed Will
+E3
+Skill Lv. +2, up to a maximum of Lv. 15.
+Basic ATK Lv. +1, up to a maximum of Lv. 10.
+The Unsung Life
+E4
+Increases the Ultimate DMG dealt by 150%.
+The Nameless Watch
+E5
+Ultimate Lv. +2, up to a maximum of Lv. 15.
+Talent Lv. +2, up to a maximum of Lv. 15.
+The Endless Pilgrimage
+E6
+When the turn starts, recovers 1 Skill Point for allies. The maximum number of stacks allowed for the DMG boost effect provided by this unit's Skill increases by 1. The Skill DMG dealt ignores 20% of DEF.

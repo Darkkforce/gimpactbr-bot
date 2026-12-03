@@ -1,0 +1,98 @@
+Combat Skills
+Simple Description
+Basic ATK
+Monodrama
+Single Target
+Deals Quantum DMG equal to 100% of Sparkle's ATK to one designated enemy.
+Energy
+20
+Toughness
+Single Target: 10
+SP Change
++1
+Show Skill Table
+Skill
+Dreamdiver
+Support
+Increases the CRIT DMG of a designated ally by 24% of Sparkle's CRIT DMG plus 45%, lasting for 2 turn(s). And at the same time, advances this ally's action by 50%.
+When Sparkle uses this ability on herself, the Action Advance effect will not trigger.
+Energy
+30
+Toughness
+-
+SP Change
+-1
+Show Skill Table
+Ultimate
+The Hero with a Thousand Faces
+Support
+Recovers 6 Skill Point(s) for allies. If Skill Points overflow during recovery, the excess points will be recorded, up to a max of 10 points. When an ally character's turn ends, if Skill Points are below the maximum, Sparkle consumes the recorded value to recover Skill Points until the upper limit is reached. Then, grants all allies "Cipher." For ally targets with "Cipher," each stack of Boost of DMG taken by enemies provided by Sparkle's Talent additionally increases by 6%, lasting for 3 turn(s).
+Energy
+5
+Toughness
+-
+SP Change
+-
+Show Skill Table
+Talent
+Red Herring
+Support
+While Sparkle is on the battlefield, additionally increases the max number of Skill Points by 2. Whenever an ally target consumes 1 Skill Point, Sparkle gains 1 stack of "Figment," with each stack increasing the DMG taken by all enemies by 4%. This effect lasts for 2 turn(s) and can stack up to 3 time(s).
+Energy
+-
+Toughness
+-
+SP Change
+-
+Show Skill Table
+Technique
+Unreliable Narrator
+Support
+After using Technique, grants all allies Misdirect for 20 seconds. Characters with Misdirect will not be detected by enemies, and entering combat in the Misdirect state recovers 3 Skill Point(s) for the team and regenerates 20 Energy for Sparkle.
+Energy
+-
+Toughness
+-
+SP Change
+-
+Show Skill Table
+Bonus Ability
+Almanac
+Bonus Ability 1
+Using Basic ATK additionally regenerates 10 Energy. When an ally character who holds the CRIT DMG Boost effect provided by the Skill consumes Skill Points, Sparkle additionally regenerates 1 Energy.
+Artificial Flower
+Bonus Ability 2
+If an ally character consumes 3 or more Skill Points in a single turn, Sparkle's next use of Skill will not consume Skill Points.
+Nocturne
+Bonus Ability 3
+Increases all allies's ATK by 45%. When an ally character holds the CRIT DMG Boost effect provided by the Skill, All-Type RES PEN increases by 10%.
+RES PEN
+When dealing DMG, ignore a part of the enemy target's resistance to the corresponding damage type.
+Total Stat Bonus
+HP
+28%
+CRIT DMG
+24%
+Effect RES
+10%
+Eidolons
+Suspension of Disbelief
+E1
+Increases the ATK of ally targets with "Cipher" by 40%. When the battle starts or when using Skill, increases Sparkle's SPD by 15%, lasting for 2 turn(s).
+Purely Fictitious
+E2
+Each stack of the Talent's effect additionally reduces the enemy target's DEF by 10%.
+Pipedream
+E3
+Skill Lv. +2, up to a maximum of Lv. 15.
+Basic ATK Lv. +1, up to a maximum of Lv. 10.
+Life Is a Gamble
+E4
+The Ultimate recovers 1 more Skill Point. The Talent additionally increases the Max Skill Points by 1.
+Parallax Truth
+E5
+Ultimate Lv. +2, up to a maximum of Lv. 15.
+Talent Lv. +2, up to a maximum of Lv. 15.
+Narrative Polysemy
+E6
+The CRIT DMG Boost effect provided by the Skill additionally increases by an amount equal to 30% of Sparkle's CRIT DMG. When Sparkle uses Skill, her Skill's CRIT DMG Boost effect will apply to all teammates with "Cipher." When Sparkle uses her Ultimate, any single ally who benefits from her Skill's CRIT DMG Boost will spread that effect to teammates with "Cipher."
