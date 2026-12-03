@@ -20,13 +20,14 @@ card.innerHTML = `<h2 style="margin-top:0">🧩 Kits (contagem de SP e Energia)<
 <details style="margin:4px 0 8px"><summary class="hint" style="cursor:pointer">📖 O que cada kit faz</summary>
 ${KO.map((k) => `<div class="hint" style="margin:4px 0"><b>${esc(KITS[k].name)}</b> — ${esc(KITS[k].desc || "sem descrição")}${KITS[k].todo ? ` <i>Não modelado ainda: ${esc(KITS[k].todo)}</i>` : ""}</div>`).join("")}
 <div class="hint" style="margin:4px 0"><b>⚡ Ults fora do turno</b> — cada ação tem um botão ⚡: toque nele para marcar uma Ult de qualquer personagem com kit nessa ação (escolha quem usa e quando: antes de gastar SP, depois do uso nº da Skill ou no fim da ação). Pode marcar quantas quiser, em ações diferentes ou na mesma. Com <b>Contar Energia</b> ligado, a Ult gasta a Energia máxima do personagem e avisa ⚠ se não houver o suficiente (a Ult sai mesmo assim, para você comparar cenários).</div>
+<div class="hint" style="margin:4px 0"><b>🧭 Ordem dentro de uma ação</b> (cada linha de aviso mostra a fase): <b>antes do turno</b> (Ult “antes do turno”) → <b>início do turno</b> (duração de Zona/Numinosity diminui, SP de turno) → <b>antes dos gastos de SP</b> (Ult “antes de gastar SP”) → <b>a ação</b>, golpe a golpe (cada golpe já dá a Energia própria, aciona o ataque extra do Archer e o regen por alvo da Tribbie, então a Ult “depois do uso N” e a “no fim” já enxergam isso) → <b>fim das ações</b> (Ult “no fim da ação”, depois SP guardado voltando). Skill sem SP (⚠) não é golpe.</div>
 <div class="hint" style="margin:4px 0"><b>⏩ Avanço da Ult e da Skill</b> — em cada personagem com kit, <b>Cone de Luz (DDD)</b> e <b>Relíquia (Eagle)</b> fazem a Ult dele avançar ações <b>na hora em que a Ult sai</b> (marcada pelo ⚡ ou no turno dele): o DDD avança todos os aliados (inclusive quem está agindo), o Eagle só quem usou, e os dois se somam nele. No <b>Skill avança</b> da Sparkle você escolhe o aliado que recebe os 50% quando ela usa a Skill (Skill marcada no botão da ação). Não precisa mais criar regra em “Avanços durante a luta” para isso.</div>
 <div class="hint" style="margin:4px 0"><b>🔋 Energia</b> — Básico e Skill dão a energia do kit (vezes a regeneração ERR); a Ult devolve 5; o que passar do máximo se perde. Todo personagem começa com <b>50%</b> da Energia máxima (campo “Energia inicial”) + o que o kit dá (Tribbie +30, Técnica da Sparkle +20) + o campo “Energia extra” de cada um; ERR também fica ali. Depois da Ult de outro aliado, a Tribbie faz o ataque extra do Talento (+5 de Energia, 1× por personagem). A Tribbie ganha 1,5 de Energia por alvo atingido nos ataques de aliados: conta os inimigos preenchidos na tela (Básico dela: até 3; ataques em área: todos; ataque conjunto e ataque extra do Archer também contam). Não modelado: energia por ser atingido, por inimigo derrotado, de Light Cones/relíquias (some em “Energia ini.”) e a de ataques em área da Tribbie (conta 1 alvo).</div>
 </details>
 ${SLOTS.map((i) => `<div class="kc c${i}"><div class="row kr"><div style="flex:2 1 150px"><label id="ki_l${i}"></label><select id="ki_k${i}"><option value="auto">Auto (pelo nome)</option><option value="none">Nenhum</option>${KO.map((k) => `<option value="${k}">${KITS[k].name}</option>`).join("")}</select></div>
 <div><label>Eidolon</label><select id="ki_e${i}">${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option>${n}</option>`).join("")}</select></div>
 <div><label>Técnica</label><select id="ki_t${i}"><option>Não</option><option>Sim</option></select></div>
-<div><label title="Energia inicial extra, somada aos 50% e ao que o kit dá">Energia extra</label><input id="ki_n${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div><div><label>ERR %</label><input id="ki_r${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+<div><label title="Energia inicial extra, somada aos 50% e ao que o kit dá">Energia extra</label><input id="ki_n${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div><div><label title="Bônus de regeneração de energia (ERR) em %: 19 = +19%, todo ganho de energia × 1,19. Deixe vazio se não tem.">ERR extra %</label><input id="ki_r${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
 <div id="ki_ww${i}" style="display:none"><label>Buff de SPD</label><select id="ki_w${i}"><option value="always">Sempre ativo</option><option value="kit">Início + Skill aprimorada</option><option value="off">Desligado</option></select></div></div>
 <div class="row kr" id="ki_xr${i}" style="display:none"><div><label title="Light Cone Dance! Dance! Dance!: quando o portador usa a Ult, avança a ação de todos os aliados">Cone de Luz (DDD)</label><select id="ki_d${i}"><option value="0">—</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${PRE["ddd" + n]}">DDD S${n} · ${PRE["ddd" + n]}%</option>`).join("")}</select></div><div><label title="Conjunto Eagle of Twilight Line (4 peças): depois da Ult, avança a ação de quem usou">Relíquia (Eagle)</label><select id="ki_a${i}"><option value="0">—</option><option value="${PRE.eagle}">Eagle · ${PRE.eagle}%</option></select></div><div id="ki_sw${i}" style="display:none"><label title="Aliado que a Skill avança em 50% (nela mesma não avança)">Skill avança</label><select id="ki_s${i}"></select></div></div>
 <div class="hint" id="ki_i${i}"></div></div>`).join("")}
@@ -81,13 +82,13 @@ const ultCount = (key) => (ultList[key] || []).length;
 function energy() { return $("ki_en").checked ? { startPct: $("ki_sp").value === "" ? 50 : Number($("ki_sp").value), cfg: Object.fromEntries(SLOTS.map((i) => [i, { start: Number($("ki_n" + i).value) || 0, err: Number($("ki_r" + i).value) || 0 }])) } : undefined; }
 function setE(v) { $("ki_en").checked = !v || v[0] !== 0; SLOTS.forEach((i) => { const x = (v && v[i + 1]) || ["", ""]; $("ki_n" + i).value = x[0]; $("ki_r" + i).value = x[1]; }); $("ki_sp").value = v && v[5] != null ? v[5] : "50"; }
 // ⚡ numa ação: mini-editor com as Ults marcadas ali (quem usa + quando) — qualquer personagem com kit, quantas vezes quiser
-const POSTXT = (at, nm) => (at === 0 ? "antes de gastar SP" : at === 9 ? "no fim da ação" : `depois do uso ${at} da Skill`);
+const POSTXT = (at, nm) => (at === -1 ? "antes do turno" : at === 0 ? "depois do início do turno, antes de gastar SP" : at === 9 ? "no fim da ação" : `depois do uso ${at} da Skill`);
 function openUlt(btn) {
   const key = btn.dataset.k, tr = btn.closest("tr"), nx = tr.nextElementSibling, sim = $("sim");
   sim.querySelectorAll("tr.ed").forEach((x) => x.remove());
   if (nx && nx.classList.contains("ed") && nx.dataset.uk === key) return;   // segundo toque fecha
   const ks = read(), mx = Math.max(1, ...ks.map((x) => x.kit.S.multi || 1)), nm = (i) => esc(App.names()[i] || (i === 0 ? "Você" : "Aliado " + i));
-  const pos = [0, ...Array.from({ length: mx }, (_, j) => j + 1), 9];
+  const pos = [-1, 0, ...Array.from({ length: mx }, (_, j) => j + 1), 9];
   const ed = document.createElement("tr"); ed.className = "ed"; ed.dataset.uk = key;
   const list = (ultList[key] || []).map((q, i) => { const k = ks.find((x) => x.slot === q.slot); return `<div class="hint" style="margin:3px 0">⚡ ${esc(k ? k.kit.name : "?")} · ${POSTXT(q.at)} <button class="ubt urm" type="button" data-i="${i}" data-k="${esc(key)}" title="remover esta Ult">×</button></div>`; }).join("");
   ed.innerHTML = `<td colspan="3">${list}${ks.length ? `<div class="rl" style="grid-template-columns:1fr 1fr"><select class="uc">${ks.map((x) => `<option value="${x.slot}">${esc(x.kit.name)} (${nm(x.slot)})${x.kit.energy ? ` · ${x.kit.energy.max} energia` : ""}</option>`).join("")}</select><select class="up">${pos.map((v) => `<option value="${v}">${POSTXT(v)}</option>`).join("")}</select></div><button class="ubt uadd" type="button" data-k="${esc(key)}">＋ marcar Ult</button>` : `<div class="hint">Nenhum personagem com kit: escolha os kits no card “🧩 Kits”.</div>`}</td>`;
@@ -111,7 +112,7 @@ card.addEventListener("input", (e) => { if (/^(mb_|ki_[nr])/.test(e.target.id)) 
 document.addEventListener("input", (e) => { if (!card.contains(e.target)) refresh(); });
 // os kits entram nos setups salvos e nos links (chave k); estados sem k voltam ao padrão
 HSRApp.on("snap", (o) => { o.k = SLOTS.map((i) => [$("ki_k" + i).value, $("ki_e" + i).value, $("ki_t" + i).value, $("ki_w" + i).value]); o.ul = JSON.parse(JSON.stringify(ultList)); o.ad = SLOTS.map((i) => [$("ki_d" + i).value, $("ki_a" + i).value, $("ki_s" + i).value]); o.en = [$("ki_en").checked ? 1 : 0, ...SLOTS.map((i) => [$("ki_n" + i).value, $("ki_r" + i).value]), $("ki_sp").value]; o.b = MB.map((j) => ["u", "f", "t", "w", "n"].map((c) => $("mb_" + c + j).value)); });
-HSRApp.on("restore", (o) => {
+const onRestore = (o) => {
   Object.keys(ults).forEach((x) => delete ults[x]); Object.keys(ultList).forEach((x) => delete ultList[x]);
   Object.assign(ultList, JSON.parse(JSON.stringify((o && o.ul) || {})));
   setK(o && o.k); setB(o && o.b); setE(o && o.en); setA(o && o.ad);
@@ -119,7 +120,10 @@ HSRApp.on("restore", (o) => {
   // links/setups antigos: rótulo "U" virou Ult pelo ⚡ (no início da ação do próprio personagem); em turno extra "U" nunca fez nada
   const lab = App.labels; if (lab) Object.keys(lab).forEach((key) => { if (lab[key] !== "U") return; delete lab[key]; const slot = Number(key.split(":")[0]); if (!/x/.test(key) && read().some((x) => x.slot === slot)) (ultList[key] = ultList[key] || []).push({ slot, at: 0 }); });
   if (bank && o && o.u) Object.keys(o.u).forEach((k) => { if (o.u[k] !== "" && o.u[k] != null) (ultList[k] = ultList[k] || []).push({ slot: bank.slot, at: Number(o.u[k]) }); });
-});   // estados sem k voltam ao padrão
+};   // estados sem k voltam ao padrão
+HSRApp.on("restore", onRestore);
 window.HSRKits = { ultAdv, skillAdv, read, cycle, openUlt, ultCount, energy, ults, ultList, buffs, resolve };
 refresh();
+// link ?x=… : a página restaura antes de este arquivo carregar, então os kits (kits, Ults, DDD/Eagle, Energia) ficavam de fora; restaura de novo agora
+try { const X = new URLSearchParams(location.search).get("x"); if (X) { onRestore(JSON.parse(decodeURIComponent(escape(atob(X))))); HSRApp.rerender(); } } catch (e) { /* link inválido: segue com o padrão */ }
 })();

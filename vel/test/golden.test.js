@@ -6,7 +6,7 @@ const { makeScenario } = require("./scenarios.js"), { resolve } = require("../ki
 const N = 400, FILE = path.join(__dirname, "golden.json");
 const digest = (x) => crypto.createHash("sha1").update(JSON.stringify(x)).digest("hex").slice(0, 16);
 const NEW = /· (expirou|ativo por|renovado \(volta)|Ult disponível/;   // avisos de duração de buff / Ult disponível: informativos, fora da referência de AV e SP
-const clean = (s) => ({ ev: s.ev.filter((r) => !(r.mark && NEW.test(r.text))).map(({ tie, enh, buffs, ...r }) => (r.mark ? { ...r, text: r.text.replace(/ · renovado$/, "") } : r)), units: s.units.map((u) => ({ n: u.name, spd: u.spd, next: u.next, c: u.n, m: u.mods })), ign: s.ign, usesSP: s.usesSP, sp: s.sp, spStart: s.spStart, spMax: s.spMax, kits: s.kitNames, ult: s.hasUlt, spd: s.spdInfo, st: s.spdStart, gem: s.hasGem });
+const clean = (s) => ({ ev: s.ev.filter((r) => !(r.mark && NEW.test(r.text))).map(({ tie, enh, buffs, ph, ...r }) => (r.mark ? { ...r, text: r.text.replace(/ · renovado$/, "") } : r)), units: s.units.map((u) => ({ n: u.name, spd: u.spd, next: u.next, c: u.n, m: u.mods })), ign: s.ign, usesSP: s.usesSP, sp: s.sp, spStart: s.spStart, spMax: s.spMax, kits: s.kitNames, ult: s.hasUlt, spd: s.spdInfo, st: s.spdStart, gem: s.hasGem });
 function run(engine) {
   const out = [];
   for (let seed = 1; seed <= N; seed++) {

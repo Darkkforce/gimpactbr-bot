@@ -47,11 +47,7 @@ register({
   resolve: (d, { tech }) => ({ ...d.fu, c0: d.fu.c0 + (tech ? d.techCharges || 0 : 0) }),
   create: (kit) => ({ ch: kit.fu.c0 }),
   ult: (i, X) => { if (i.kit.U.ch) i.ch = Math.min(i.kit.fu.max, i.ch + i.kit.U.ch); },
-  afterAction: (i, X) => {
-    if (!(X.L && (!X.d || X.d.atk !== false))) return;   // só ataques (Skill/Ult sem dano não ativam)
-    fuHit(i, X, X.a.slot);
-  },
-  allyAttack: (i, X) => fuHit(i, X, X.attacker),   // qualquer outro ataque de aliado: ataque conjunto, Ult marcada pelo ⚡, ataque extra do Talento da Tribbie
+  allyAttack: (i, X) => fuHit(i, X, X.attacker),   // qualquer ataque de outro aliado, NO MOMENTO do golpe: Básico/Skill/Ult, ataque conjunto, Ult marcada pelo ⚡, ataque extra do Talento da Tribbie
 });
 
 // ── SP guardado da Ult (Sparkle) ───────────────────────────────────────────────────────────────

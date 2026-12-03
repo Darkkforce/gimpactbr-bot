@@ -83,8 +83,9 @@ function validate(kits) {
       if (!Array.isArray(d.buffs)) bad(id, "buffs precisa ser uma lista");
       else d.buffs.forEach((b, x) => { const w = `buffs[${x}]`;
         if (!isObj(b) || typeof b.id !== "string" || typeof b.name !== "string") return bad(id, `${w} precisa de { id, name } (texto)`);
-        if (![].concat(b.on).every((o) => ["U", "S", "start"].includes(o))) bad(id, `${w}.on precisa ser "U", "S" ou "start" (ou lista)`);
-        if (!["self", "allies", "target", "enemies"].includes(b.who)) bad(id, `${w}.who precisa ser self, allies, target ou enemies`);
+        if (![].concat(b.on).every((o) => ["U", "S", "start", "sp", "gain"].includes(o))) bad(id, `${w}.on precisa ser "U", "S", "start", "sp" ou "gain" (ou lista)`);
+        if (!["self", "allies", "target", "enemies", "enemy", "actor"].includes(b.who)) bad(id, `${w}.who precisa ser self, allies, target, enemies, enemy ou actor`);
+        if (b.minSp !== undefined && !num(b.minSp)) bad(id, `${w}.minSp precisa ser número`);
         if (!(num(b.turns) && b.turns > 0)) bad(id, `${w}.turns precisa ser número > 0`);
         if (!["start", "end"].includes(b.tick)) bad(id, `${w}.tick precisa ser "start" ou "end"`); });
     }

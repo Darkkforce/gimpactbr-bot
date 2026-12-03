@@ -63,12 +63,18 @@ tr.mk td{border-left:2px solid var(--line);margin-left:6px}
 .chip.bf{background:color-mix(in srgb,#16a34a 24%,transparent)}.chip.bf.fld{background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,#16a34a 55%,transparent)}.chip.bf.last{background:color-mix(in srgb,#dc2626 22%,transparent);color:#dc2626;font-weight:600;box-shadow:none}
 tr.mk.rdy td{color:#0891b2;font-weight:600}tr.mk.exp td{color:#d97706}tr.mk.ren td{color:#16a34a}tr.mk.new td{color:#16a34a}
 .mi{display:inline-block;width:1.4em;text-align:center}tr.mk td{font-size:12px;color:var(--hint)}
+tr.ph td{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--hint);padding:5px 6px 0 14px;border-top:1px dashed var(--line);opacity:.85}
 /* telas largas: entradas à esquerda, resultado num painel FIXO à direita até o fim da tela (fora do fluxo: o tamanho dele nunca mexe na coluna da esquerda) */
 @media(min-width:980px){
 :root{--pw:clamp(420px,48vw,760px)}
 body{padding-right:calc(var(--pw) + 18px)}
-#simCard{position:fixed;top:8px;right:8px;bottom:8px;width:var(--pw);box-sizing:border-box;overflow:auto;margin:0}
+#simCard{position:fixed;top:44px;right:8px;bottom:8px;width:var(--pw);box-sizing:border-box;overflow:auto;margin:0}
 }
+.bpill{border:0;border-radius:999px;padding:0 8px;line-height:18px;font-size:11px;cursor:pointer;color:var(--fg);background:color-mix(in srgb,#16a34a 24%,transparent)}.bpill i{font-style:normal;margin-left:5px;color:#dc2626;font-weight:700}.bpill.warn{box-shadow:inset 0 0 0 1px #dc2626}.bpill:hover{background:color-mix(in srgb,#16a34a 40%,transparent)}
+#bpop{position:fixed;z-index:60;width:max-content;max-width:min(380px,92vw);max-height:60vh;overflow:auto;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.4);padding:8px 10px;font-size:12px}
+#bpop[hidden]{display:none}#bpop .bph{font-weight:700;margin-bottom:4px}#bpop .bg{margin:6px 0}#bpop .bh{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--hint);border-bottom:1px solid var(--line);margin-bottom:2px}
+#bpop .bl{display:flex;align-items:center;gap:6px;padding:1px 0}#bpop .bi{width:1.4em;text-align:center}#bpop .bn{flex:1}#bpop .bn em{font-style:normal;color:var(--hint);font-size:11px}#bpop .bl b{font-variant-numeric:tabular-nums}#bpop small{color:var(--hint);font-size:10px}#bpop u{text-decoration:none;color:#dc2626;font-size:10px;font-weight:700}#bpop .bl.last .bn,#bpop .bl.last b{color:#dc2626}#bpop .bpf{color:var(--hint);font-size:10px;margin-top:4px}
+.rdyb{margin-left:6px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>
@@ -221,16 +227,26 @@ function render() {
   const tlHtml = `<div class="hint" style="margin-top:8px">Linha do tempo · 0 → ${r.base} AV</div>` + U.map((u) => `<div class="tlr"><span>${u.k === 2 ? "👾" : u.k === 3 ? "🔹" : ""}${esc(u.name)}</span><div class="bar">${ev.filter((e) => !e.mark && e.k === u.k && e.i === u.i).map((e) => `<i style="left:${Math.min(100, (e.av / r.base) * 100)}%;background:${uc(u)}" title="${e.av.toFixed(1)} AV"></i>`).join("")}</div></div>`).join("");
   const mkI = (t) => { const x = t.replace(/^↳\s*/, ""), ic = /Ult disponível/.test(x) ? "⚡" : /expirou/.test(x) ? "⌛" : /renovado/.test(x) ? "↻" : /ativo por/.test(x) ? "✚" : /ataque extra|conjunto/.test(x) ? "✦" : /Ult/.test(x) ? "⚡" : /Energia/.test(x) ? "🔋" : /SPD/.test(x) ? "🚀" : /SP/.test(x) ? "◆" : "↳"; return `<span class="mi">${ic}</span>${esc(x)}`; };
   const mkC = (t) => (/Ult disponível/.test(t) ? " rdy" : /expirou/.test(t) ? " exp" : /renovado/.test(t) ? " ren" : /ativo por/.test(t) ? " new" : "");
-  const bchip = (b) => `<span class="chip bf${b.f ? " fld" : ""}${b.l <= 1 ? " last" : ""}" title="${esc(b.n)}${b.o ? " · de " + esc(b.o) : ""} · ${b.l} turno${b.l === 1 ? "" : "s"} restante${b.l === 1 ? "" : "s"}${b.l <= 1 ? " · acaba no próximo turno de quem o tem" : ""}">${b.ic} ${b.l}</span>`;
+  const BROWS = (window.BROWS = []); if (window.bpHide) window.bpHide();   // dados do popover de cada linha (índice no data-bi do pill)
+  let curKey = "";   // ação a que os avisos seguintes pertencem (para o botão "marcar Ult aqui")
+  const bpill = (e) => { const b = e.buffs || []; if (!b.length) return ""; const ex = b.filter((x) => x.l <= 1).length, i = BROWS.push({ b, av: e.av, who: e.who, n: e.n }) - 1; return `<button type="button" class="bpill${ex ? " warn" : ""}" data-bi="${i}" aria-haspopup="true" title="Buffs ativos: passe o mouse ou toque">◈ ${b.length}${ex ? `<i>${ex}⌛</i>` : ""}</button>`; };
+  const rdyB = (e) => {   // aviso "Ult disponível": oferece marcar a Ult dele logo depois desse momento
+    if (e.rdy === undefined || !curKey) return "";
+    if (((window.HSRKits && HSRKits.ultList[curKey]) || []).some((q) => q.slot === e.rdy)) return ` <span class="chip bf">✓ Ult marcada</span>`;
+    const m = /(\d+)º uso/.exec(e.ph || ""), at = m ? Number(m[1]) : /Antes do turno/.test(e.ph || "") ? -1 : /Início|Antes dos gastos/.test(e.ph || "") ? 0 : 9;
+    return ` <button class="ubt rdyb" type="button" data-k="${curKey}" data-s="${e.rdy}" data-at="${at}" title="Marca a Ult dele nesta ação, logo depois deste momento">⚡ marcar Ult aqui</button>`;
+  };
+  let lastPh = null;   // fase do último aviso da ação (a tela abre um cabeçalho quando muda)
+  const phH = (p) => { if (!p || p === lastPh) return ""; lastPh = p; return `<tr class="ph"><td colspan="3">▸ ${esc(p)}</td></tr>`; };
   let h = `<table><tr><th>AV</th><th>Unidade</th><th>Ação</th></tr>`, last = -1;
   ev.forEach((e) => {
-    if (e.mark) { h += `<tr class="mk${mkC(e.text)}"><td colspan="3">${mkI(e.text)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
+    if (e.mark) { h += `${phH(e.ph)}<tr class="mk${mkC(e.text)}"><td colspan="3">${mkI(e.text)}${rdyB(e)}${e.ri >= 0 ? ` <button class="pl med" type="button" data-ri="${e.ri}" title="editar este avanço">✎</button><button class="pl mrm" type="button" data-ri="${e.ri}" title="remover este avanço">×</button>` : ""}</td></tr>`; return; }
     const c = cyc(e.av);
     if (c !== last) { h += `<tr class="cy"><td colspan="3">${r.isAS ? `Até ${r.base} AV${r.hasAV ? "" : " (alcance da simulação)"}` : `${c + 1}º ciclo · até ${r.M.first + 100 * c} AV`}</td></tr>`; last = c; }
     const key = lk(e), lab = LBL[key] || "", mm = /^S(\d)$/.exec(lab), shown = e.enh ? "Skill aprimorada" : lab === "B" ? "Básico" : lab === "S" ? "Skill" : mm ? `Skill ×${mm[1]}` : lab === "U" ? "Ult" : "·";
-    const chips = (e.sp !== undefined ? `<span class="chip ${e.short ? "bad" : "sp"}" title="Pontos de Habilidade depois da ação">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : "") + (e.gem !== undefined ? `<span class="chip gem" title="Gem Energy da Rin">💎 ${e.gem}</span>` : "") + (e.en !== undefined ? `<span class="chip en${e.en >= e.enMax ? " full" : ""}" style="--p:${Math.round((100 * e.en) / e.enMax)}%" title="Energia depois da ação${e.en >= e.enMax ? " · Ult pronta" : ""}">🔋 ${e.en}/${e.enMax}${e.en >= e.enMax ? " ⚡" : ""}</span>` : "") + (e.ushort ? `<span class="chip bad">⚠ Ult sem Energia</span>` : "") + (e.buffs || []).map(bchip).join("");
+    const chips = (e.sp !== undefined ? `<span class="chip ${e.short ? "bad" : "sp"}" title="Pontos de Habilidade depois da ação">SP ${e.sp}${e.short ? " ⚠" : ""}</span>` : "") + (e.gem !== undefined ? `<span class="chip gem" title="Gem Energy da Rin">💎 ${e.gem}</span>` : "") + (e.en !== undefined ? `<span class="chip en${e.en >= e.enMax ? " full" : ""}" style="--p:${Math.round((100 * e.en) / e.enMax)}%" title="Energia depois da ação${e.en >= e.enMax ? " · Ult pronta" : ""}">🔋 ${e.en}/${e.enMax}${e.en >= e.enMax ? " ⚡" : ""}</span>` : "") + (e.ushort ? `<span class="chip bad">⚠ Ult sem Energia</span>` : "") + bpill(e);
     const ctl = e.k < 2 ? `${e.x ? "" : `<button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button>`}<button class="lb${lab ? " on" : ""}" type="button" data-k="${key}" title="Toque para alternar: Básico → Skill${/\d/.test(lab) || (window.HSRKits && HSRKits.cycle(e.k === 0 ? 0 : e.i + 1)) ? " → Skill repetida" : ""}">${shown}</button>${sim.hasUlt ? `<button class="lb ub${HSRKits.ultCount(key) ? " on" : ""}" type="button" data-k="${key}" title="Ults fora do turno: marcar quem usa Ult nesta ação e quando">⚡${HSRKits.ultCount(key) || ""}</button>` : ""}` : "";
-    h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td><div class="act"><span class="an">${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.tie ? ` <span class="pt" title="Empate de AV com ${esc(e.tie.join(", "))}: quem age primeiro foi decidido pela regra de empate acima">⚖ empate</span>` : ""}</span>${chips}${ctl ? `<span class="ctl">${ctl}</span>` : ""}</div></td></tr>`;
+    lastPh = null; curKey = e.k < 2 ? lk(e) : ""; h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td><div class="act"><span class="an">${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.tie ? ` <span class="pt" title="Empate de AV com ${esc(e.tie.join(", "))}: quem age primeiro foi decidido pela regra de empate acima">⚖ empate</span>` : ""}</span>${chips}${ctl ? `<span class="ctl">${ctl}</span>` : ""}</div></td></tr>`;
   });
   const acts = ev.filter((e) => !e.mark), lbl = (e) => { const lab = LBL[lk(e)] || "", mm = /^S(\d)$/.exec(lab); return e.enh ? "S★" : lab === "B" ? "B" : lab === "S" ? "S" : mm ? "S×" + mm[1] : lab === "U" ? "Ult" : ""; };
   const ordHtml = `<div class="hint">Ordem das ações${acts.length > 30 ? " · primeiras 30" : ""}</div><div class="ord">` + acts.slice(0, 30).map((e, j) => { const u = U.find((x) => x.k === e.k && x.i === e.i) || e, ul = e.k < 2 && window.HSRKits ? HSRKits.ultCount(lk(e)) : 0, t = lbl(e) + (ul ? "⚡" : ""); return `<span class="oc" style="--c:${uc(u)}" title="${esc(e.who)} · ${e.n}ª ação${e.x ? " (turno extra)" : ""} · AV ${e.av.toFixed(1)}"><b>${j + 1}</b> ${esc(e.who)}${t ? ` <em>${t}</em>` : ""}<small>${e.av.toFixed(1)}${e.x ? " · extra" : ""}</small></span>`; }).join("") + `</div>`;
@@ -337,7 +353,36 @@ $("rules").addEventListener("focusin", (e) => { if (e.target.classList && e.targ
 const sumNames = () => [...$("sm").querySelectorAll(".u")].map((d, i) => d.querySelector("input").value.trim() || `Invocação ${i + 1}`);
 const enemyNames = () => [...$("in").querySelectorAll(".u")].map((d, i) => d.querySelector("input").value.trim() || `Inimigo ${i + 1}`);
 const unitNames = () => [focusName(), ...[...$("al").querySelectorAll(".u")].map((d, i) => d.querySelector("input").value.trim() || `Aliado ${i + 1}`)];
+// ── Pill de buffs: passe o mouse (ou toque) e veja todos os buffs ativos depois dessa ação ──
+(() => {
+  const bp = document.createElement("div"); bp.id = "bpop"; bp.hidden = true; document.body.appendChild(bp);
+  let btn = null, pin = false, timer = 0;
+  const html = (r) => {
+    const by = {}; r.b.forEach((x) => (by[x.h] = by[x.h] || []).push(x));
+    const gm = new Map();   // quem tem exatamente os mesmos buffs aparece junto (ex.: os inimigos com o mesmo debuff)
+    Object.keys(by).forEach((h) => { const list = by[h].sort((a, b) => a.l - b.l || a.n.localeCompare(b.n)), k = JSON.stringify(list.map(({ h: _h, ...x }) => x)); if (!gm.has(k)) gm.set(k, { hs: [], list }); gm.get(k).hs.push(h); });
+    return `<div class="bph">Buffs ativos · ${esc(r.who)} ${r.n}ª · AV ${r.av.toFixed(1)}</div>` + [...gm.values()].map((g) => `<div class="bg"><div class="bh">${g.hs.map(esc).join(", ")}</div>${g.list.map((x) => `<div class="bl${x.l <= 1 ? " last" : ""}"><span class="bi">${x.ic}</span><span class="bn">${esc(x.n)}${x.o ? ` <em>${esc(x.o)}</em>` : ""}</span><b>${x.l} turno${x.l === 1 ? "" : "s"}</b>${x.t === "start" ? `<small title="diminui no início do turno de quem tem o buff">início</small>` : ""}${x.l <= 1 ? "<u>último</u>" : ""}</div>`).join("")}</div>`).join("") + `<div class="bpf">Os turnos contam nos turnos de quem tem o buff.</div>`;
+  };
+  const show = (b) => {
+    const r = (window.BROWS || [])[b.dataset.bi]; if (!r) return;
+    bp.innerHTML = html(r); bp.hidden = false; btn = b;
+    const a = b.getBoundingClientRect(), w = bp.offsetWidth, h = bp.offsetHeight;
+    let y = a.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, a.top - h - 6);
+    bp.style.left = Math.min(Math.max(8, a.left), Math.max(8, innerWidth - w - 8)) + "px"; bp.style.top = y + "px";
+  };
+  const hide = () => { bp.hidden = true; btn = null; pin = false; };
+  window.bpHide = hide;
+  $("sim").addEventListener("mouseover", (e) => { const b = e.target.closest(".bpill"); if (b && !pin && matchMedia("(hover:hover)").matches) { clearTimeout(timer); show(b); } });
+  $("sim").addEventListener("mouseout", (e) => { if (e.target.closest(".bpill") && !pin) timer = setTimeout(hide, 140); });
+  bp.addEventListener("mouseenter", () => clearTimeout(timer)); bp.addEventListener("mouseleave", () => { if (!pin) hide(); });
+  $("sim").addEventListener("click", (e) => { const b = e.target.closest(".bpill"); if (!b) return; if (pin && btn === b) hide(); else { pin = true; show(b); } });   // toque/clique fixa; outro toque fecha
+  document.addEventListener("click", (e) => { if (pin && !e.target.closest("#bpop, .bpill")) hide(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", (e) => { if (!bp.hidden && !bp.contains(e.target)) hide(); }, true);
+})();
 $("sim").addEventListener("click", (e) => {
+  const rb = e.target.closest(".rdyb");   // "Ult disponível": marca a Ult dele logo depois desse momento
+  if (rb) { (HSRKits.ultList[rb.dataset.k] = HSRKits.ultList[rb.dataset.k] || []).push({ slot: Number(rb.dataset.s), at: Number(rb.dataset.at) }); render(); return; }
   const ub = e.target.closest(".ub");
   if (ub) { HSRKits.openUlt(ub); return; }
   const lb = e.target.closest(".lb");

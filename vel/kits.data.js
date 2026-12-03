@@ -8,7 +8,7 @@
 //        name      nome exibido            aliases  nomes que o "Auto" reconhece (PT/EN/apelidos; palavra inteira, sem acento/caixa)
 //        cap       +limite de SP (passivas que aumentam o teto)       techStart  +SP inicial se a Técnica estiver marcada
 //        turnStart +SP no início de cada turno do personagem          desc       texto de ajuda mostrado na tela
-//        buffs   buffs com duração mostrados na tela: [{ id, name, icon, on: "U"|"S"|"start", who: "self"|"allies"|"target"|"enemies", turns, tick: "start"|"end", needTech?, field? }]
+//        buffs   buffs com duração (pill de buffs na tela): [{ id, name, icon, on: "U"|"S"|"start"|"sp"|"gain" (ou lista), who: "self"|"allies"|"target"|"enemies"|"enemy"|"actor", turns, tick: "start"|"end", needTech?, minSp?, quiet? }]
 //        S.adv   { pct }: a Skill avança em pct% o aliado escolhido na tela (inp.skillAdv)
 //        B / S / U Básico / Skill / Ult:  { sp (variação de SP; Skill = negativo), atk (false = não ataca; padrão: ataca), tg (alvos: "st" 1 · "blast" até 3 · "aoe" todos; padrão st) }
 //        S.multi   máx. de usos da Skill no mesmo turno (rótulos S, S2…)      S.e1 = { at, sp }  recupera SP no uso nº `at`
@@ -35,10 +35,17 @@ const KITS = {
   archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5, fu: 5 },
     B: { sp: 1, tg: "st" }, S: { sp: -2, multi: 5, tg: "st" }, U: { sp: 0, ch: 2, tg: "st" },
     fu: { c0: 1, max: 4, sp: 1, tg: "st" },
+    buffs: [
+      { id: "crit", name: "CRIT DMG +120%", icon: "🏹", on: "gain", minSp: 4, who: "self", turns: 1, tick: "end", quiet: true },   // depois de o time ganhar SP, com 4 ou mais
+      { id: "weak", name: "Fraqueza Quântica", icon: "🧿", on: "U", who: "enemy", turns: 2, tick: "end" },   // no alvo da Ult (1º inimigo da lista)
+    ],
     e: { 1: { S: { e1: { at: 3, sp: 2 } } },      // E1: +2 SP depois do 3º uso da Skill no turno
          6: { turnStart: 1 } },                    // E6: +1 SP no início do turno
     desc: "limite de SP +2 (E6: +1 SP no início do turno). Skill custa 2 SP e pode ser usada até 5 vezes no mesmo turno: o botão de rótulo passa por S, S2, S3, S4, S5. No E1, o 3º uso recupera 2 SP. Ataque extra: cada ataque de um aliado gasta 1 Carga e dá +1 SP; começa com 1 Carga, a Ult dá +2 (máx. 4) e a Técnica dá +1." },
-  rin: { name: "Rin", aliases: ["rin", "tohsaka"], cap: 2, buffs: [{ id: "vuln", name: "Dano sofrido +20%", icon: "🎯", on: "U", who: "enemies", turns: 3, tick: "end", field: true }],
+  rin: { name: "Rin", aliases: ["rin", "tohsaka"], cap: 2, buffs: [
+      { id: "vuln", name: "Dano sofrido +20%", icon: "🎯", on: "U", who: "enemies", turns: 3, tick: "end" },
+      { id: "crit", name: "CRIT DMG +70%", icon: "💢", on: "sp", who: "actor", turns: 2, tick: "end", quiet: true },   // Talento: aliado que gasta ou recupera SP (quem agiu; a Ult que devolve SP vale para todos)
+    ],
     energy: { max: 160, B: 20, S: 30, U: 5, joint: 10 },
     B: { sp: 1, tg: "st" }, S: { sp: -1, tg: "st", enh: { min: 7, gem: 15, to: 2, per: 2, tg: "aoe" } }, U: { sp: 1, tg: "aoe" },   // aprimorada: todos os inimigos + 1 alvo por repetição
     gem: { start: 20, techStart: 10, ult: 12 },                // Gem Energy: começa com 20 (+10 com a Técnica), Ult +12
