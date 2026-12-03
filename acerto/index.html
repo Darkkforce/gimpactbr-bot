@@ -3,30 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Calcule o acerto de efeito necessário para o debuff entrar sempre (Honkai: Star Rail).">
+<meta name="theme-color" content="#14131f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <title>Taxa de acerto — HSR</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="../extras.js"></script>
+<script src="../shared/api.js"></script>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#6a59e6);--ac-text:var(--tg-theme-button-color,#a79bff);--act:var(--tg-theme-button-text-color,#fff);--danger:var(--tg-theme-destructive-text-color,#ff7a7f);--danger-bg:#c42a30;--warn:#f2b53a;--font:"Sora",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6);--ac-text:var(--tg-theme-button-color,#5b4bd6);--danger:var(--tg-theme-destructive-text-color,#c1272d);--warn:#b97a00}}
-*{box-sizing:border-box}html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.45 var(--font);padding:calc(env(safe-area-inset-top,0px) + 20px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
-main{max-width:520px;margin:0 auto}
-h1{font-size:1.4rem;margin:0 0 4px}.sub{color:var(--hint);margin:0 0 18px;font-size:.9rem}
+body{padding-top:calc(env(safe-area-inset-top,0px) + 20px)}
+main{max-width:520px}
+h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 18px;font-size:.9rem}
 label{display:block;font-size:.85rem;color:var(--hint);margin:12px 0 4px}
 input{width:100%;padding:12px;border-radius:12px;border:0;background:var(--sf);color:var(--tx);font:inherit}
-input:focus-visible{outline:2px solid var(--ac)}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .out{margin-top:20px;background:var(--sf);border-radius:16px;padding:16px}
 .big{font-size:2rem;font-weight:700;color:var(--ac-text);line-height:1.1}
 .hint{color:var(--hint);font-size:.85rem;margin-top:6px}
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .chips button{padding:8px 14px;border:0;border-radius:10px;background:var(--sf);color:var(--tx);font:inherit;cursor:pointer}
 .chips button[aria-pressed=true]{background:var(--ac);color:var(--act);font-weight:600}
-button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -49,14 +50,11 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 <section class="out" aria-live="polite">
   <div class="hint">Acerto necessário para garantir</div>
   <div class="big" id="need">—</div>
-  <div class="hint" id="msg"></div>
+  <div class="hint" id="nota"></div>
   <div class="hint" id="real" style="margin-top:12px"></div>
 </section>
 </main>
 <script>
-const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); GX.theme(); }
-const $ = (id) => document.getElementById(id);
 // O valor é SEMPRE percentual (80 → 80%, 120 → 120%, 1,2 → 1,2%).
 // Sem teto de 100%: alguns debuffs têm chance base acima disso.
 function num(v) { const x = parseFloat(String(v).replace("%", "").replace(",", ".")); return isNaN(x) ? null : x; }
@@ -74,13 +72,13 @@ function calc() {
   marcarAtalhos();
   const b = chanceBase($("base").value), re = (num($("re").value) ?? 0) / 100, rd = (num($("rd").value) ?? 0) / 100;
   const meu = num($("meu").value);
-  if (b === null) { $("need").textContent = "—"; $("msg").textContent = $("base").value ? "Use um valor maior que 0 (ex.: 80 ou 120)." : ""; $("real").textContent = ""; return; }
-  if (re >= 1 || rd >= 1) { $("need").textContent = "impossível"; $("msg").textContent = "Com 100% de RES o efeito nunca entra."; $("real").textContent = ""; return; }
+  if (b === null) { $("need").textContent = "—"; $("nota").textContent = $("base").value ? "Use um valor maior que 0 (ex.: 80 ou 120)." : ""; $("real").textContent = ""; return; }
+  if (re >= 1 || rd >= 1) { $("need").textContent = "impossível"; $("nota").textContent = "Com 100% de RES o efeito nunca entra."; $("real").textContent = ""; return; }
   const k = b * (1 - re) * (1 - rd);       // chance real quando o acerto é 0
   const need = 1 / k - 1;                  // acerto necessário para chegar a 100%
   $("need").textContent = need <= 0 ? "0%" : pct(need);
   const baixa = b <= 0.03 ? " Atenção: o campo é em %. Para 120% digite 120, não 1,2." : "";
-  $("msg").textContent = "Chance base interpretada: " + pct(b) + (need <= 0 ? " — não precisa de acerto de efeito." : ".") + baixa;
+  $("nota").textContent = "Chance base interpretada: " + pct(b) + (need <= 0 ? " — não precisa de acerto de efeito." : ".") + baixa;
   $("real").textContent = meu === null ? "" : "Com " + pct(meu / 100) + " de acerto, a chance real é " + pct(Math.min(1, k * (1 + meu / 100))) + ".";
 }
 ["base", "re", "rd", "meu"].forEach((id) => $(id).addEventListener("input", calc));

@@ -3,39 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://bot-vnic.tailbd6ffe.ts.net; img-src 'self' data:">
+<meta name="description" content="Diário, endgame e resgate de códigos da sua conta HoYoLAB, pelo bot.">
+<meta name="theme-color" content="#14131f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <title>HoYoLAB</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="../extras.js"></script>
+<script src="../shared/api.js"></script>
+<link rel="stylesheet" href="../shared/tokens.css">
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-:root{--bg:var(--tg-theme-bg-color,#14131f);--sf:var(--tg-theme-secondary-bg-color,#1e1c2e);--tx:var(--tg-theme-text-color,#ecebf5);--hint:var(--tg-theme-hint-color,#9a97b5);--ac:var(--tg-theme-button-color,#6a59e6);--ac-text:var(--tg-theme-button-color,#a79bff);--act:var(--tg-theme-button-text-color,#fff);--danger:var(--tg-theme-destructive-text-color,#ff7a7f);--danger-bg:#c42a30;--warn:#f2b53a;--font:"Sora",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-@media (prefers-color-scheme:light){:root{--bg:var(--tg-theme-bg-color,#fff);--sf:var(--tg-theme-secondary-bg-color,#f1f0f8);--tx:var(--tg-theme-text-color,#1b1a2b);--hint:var(--tg-theme-hint-color,#6b6985);--ac:var(--tg-theme-button-color,#5b4bd6);--ac-text:var(--tg-theme-button-color,#5b4bd6);--danger:var(--tg-theme-destructive-text-color,#c1272d);--warn:#b97a00}}
-*{box-sizing:border-box}html,body{margin:0}
-body{background:var(--bg);color:var(--tx);font:15px/1.5 var(--font);padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 24px)}
-main{max-width:560px;margin:0 auto}
-h1{font-size:1.4rem;margin:0 0 4px}
+body{line-height:1.5}
+h1{margin-bottom:4px}
 .sub{color:var(--hint);font-size:.85rem;margin:0 0 14px}
-.btn{padding:9px 14px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font:inherit;font-weight:600;cursor:pointer}
-.btn:disabled{opacity:.55;cursor:wait}.btn.alt{background:color-mix(in srgb,var(--hint) 28%,transparent);color:var(--tx);font-weight:500}
-button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-.card{background:var(--sf);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.card{padding:12px 14px}
 .card h2{font-size:1rem;margin:0 0 8px}
 .ln{min-height:1.2em;overflow-wrap:anywhere}
 .ln b{font-weight:700}.ln code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:color-mix(in srgb,var(--hint) 20%,transparent);padding:0 4px;border-radius:4px}
-.warn{color:var(--tx);font-size:.85rem;margin-top:8px;padding:8px 10px;border-left:3px solid var(--warn);border-radius:6px;background:color-mix(in srgb,var(--warn) 16%,transparent)}.warn:empty{display:none}
-.err{color:var(--danger)}
-.m{color:var(--hint);font-size:.82rem}
+.m{font-size:.82rem}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
-.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.seg button{padding:8px 12px;border:0;border-radius:10px;background:var(--sf);color:var(--tx);font:inherit;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.seg button[aria-pressed=true]{background:var(--ac);color:var(--act);font-weight:600}
 .sep{border-top:1px solid color-mix(in srgb,var(--hint) 25%,transparent);margin:10px 0}
 .nav{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:8px 0}
 .nav .btn{padding:7px 12px}
 textarea{width:100%;padding:10px 12px;border:0;border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;text-transform:uppercase;resize:vertical}
-textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .cod{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px solid color-mix(in srgb,var(--hint) 25%,transparent)}
 .cod .lt{min-width:0}.cod code{cursor:pointer;font-weight:700;font-size:1rem;word-break:break-all}
 .cod .bt{display:flex;gap:6px;flex:none}.mini{padding:5px 10px;font-size:.85rem}
@@ -52,10 +47,8 @@ textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 <div id="out"><div class="m">Carregando…</div></div>
 </main>
 <script>
-const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); GX.theme(); }
-const API = "https://bot-vnic.tailbd6ffe.ts.net";      // endereço fixo da API do bot (Tailscale Funnel)
-const $ = (id) => document.getElementById(id);
+// chamar(caminho) = GET; chamar(caminho, corpo) = POST com JSON (call() vem de shared/api.js)
+const chamar = (path, body) => call(path, body === undefined ? "GET" : "POST", body);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };   // sempre textContent: nada de innerHTML com dado do servidor
 const TABS = { perfil: "Perfil", diario: "Diário", endgame: "Endgame", resgatar: "Códigos" };
 const S = { tab: "perfil", conta: null, contas: [], mes: null, modo: 0, ciclo: 0, andar: null, dados: {} };   // dados[tab+conta+mes] = última resposta
@@ -130,12 +123,6 @@ function viewEndgame(d) {
   if (d.authError) { const c = el("div", "card"); avisoAuth(c); o.appendChild(c); }
 }
 
-async function chamar(path, body) {
-  const r = await fetch(API + path, body === undefined ? { headers: { Authorization: "tma " + tg.initData } } : { method: "POST", headers: { Authorization: "tma " + tg.initData, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { if (r.status === 401) { GX.alert("Sessão expirada. Feche e abra a miniapp de novo pelo Telegram."); throw new Error("Sessão expirada. Feche e abra a miniapp de novo pelo Telegram."); } throw new Error(d.error || "Erro " + r.status); }
-  return d;
-}
 async function carregar(forcar) {
   cabecalho();
   if (busy) return;
@@ -313,7 +300,7 @@ async function iniciarResgate() {
   const games = [...R.form.games];
   if (!games.length) return invalido("Escolha o jogo (ou os jogos) em que quer resgatar.");
   const txt = `Resgatar ${codes.length} código(s) em ${games.map((g) => JOGO_NOME[g]).join(" e ")}?\n\n${codes.join(", ")}\n\nCada código resgatado é consumido e isso não pode ser desfeito.`;
-  const ok = await new Promise((res) => (tg && tg.showConfirm ? tg.showConfirm(txt, res) : res(window.confirm(txt))));
+  const ok = await confirmar(txt);
   if (!ok) return;
   try {
     const d = await chamar("/api/hoyolab/resgatar", { conta: S.conta, games, codes });
