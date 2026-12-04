@@ -12,6 +12,8 @@
 //   create?    (kit, slot, { kits }) → estado da instância (cada personagem com o kit tem a sua)
 //   order?     { <gancho>: n } ordem de execução quando várias mecânicas respondem ao mesmo gancho (padrão: ordem de registro)
 //   ultWindow? (kit) → true se este kit tem Ult que o jogador marca para sair no turno de outro aliado (botão ⚡)
+//   units?     (kit, slot) → [{ id, name, spd, i, slot }]  unidades que a mecânica traz para a luta (memoespírito). Nascem dormentes (fora da fila de AV); inst.units[id] = a unidade.
+//              Convenção de slots: memoespírito do personagem `s` usa slot 20+s e i 10+s (slots 4–9 são das invocações da tela, 10+ dos inimigos, 20–23 dos memoespíritos).
 //
 // GANCHOS (todos opcionais; `inst` = instância, `X` = contexto da ação)
 //   spChange(inst, X)     qualquer mudança de SP, de qualquer fonte. X = { from, to }
@@ -23,9 +25,14 @@
 //   allyAttack(inst, X)   um aliado atacou fora do fluxo normal da ação (ataque conjunto, Ult marcada pelo ⚡, ataque extra). X.attacker = slot de quem atacou, X.tg = tipo
 //   afterAction(inst, X)  fim da ação de QUALQUER aliado
 //   expose(inst, X)       campos extras para mostrar no evento do dono (ex.: 💎)
+//   basic(inst, X)        o dono vai usar o Básico: pode aprimorá-lo (X.enh = true; X.enhName, X.enB = Energia, X.tg = alvos); devolve true se aprimorou
+//   energyGain(inst, X)   qualquer aliado com Energia no modelo ganhou Energia. X.src = slot de quem ganhou, X.g = quanto (já com ERR), X.eff = quanto de fato entrou (0 com a Energia cheia)
+//   act(inst, X)          turno de uma unidade declarada por `units` (X.a = a unidade): o que ela faz quando age. Sem rótulo, sem SP.
 //
 // CONTEXTO X (ações): { a (quem agiu), e (evento), L (rótulo B/S/U), n, kit (kit de quem agiu), d (kit[L]), sp, gain(n), note(e, texto), enh, when, j }
 //   X.attack(slot, tg) registra um ataque de aliado (dispara allyAttack e a energia por alvo da Tribbie); X.allyEnergy(slot, tg) só a energia; X.energyOf(slot) · X.kitOf(slot)
+//   Invocação no meio da luta: X.summon(u[, { adv }]) põe a unidade dormente em campo (age em 10000/SPD de AV; adv = % de avanço já na entrada) · X.dismiss(u) tira (derrotada; perde os buffs)
+//   X.advance(u, pct) avança a unidade quando a ação em curso termina · X.unit(slot) · X.buff("support", dono) aplica os kit.buffs com esse gatilho · X.inp = a entrada do motor
 //   sp.cur lê/escreve o SP (dispara spChange); sp.silent(v) escreve sem disparar; sp.max é o limite.
 (function (root) {
 const list = [];
@@ -121,6 +128,73 @@ register({
     if (i.used.has(c)) return; i.used.add(c);
     strike(`depois da Ult de ${X.kitOf(c).name}`);
   },
+});
+
+// ── Memoespírito com Charge (Desbravador da Recordação: Mem) ────────────────────────────────────
+// kit.memo = { name, spd (SPD fixa do Mem), per (Energia dos aliados para 1% de Charge), summon (Charge ao entrar), first (Charge extra na 1ª vez), skill (Skill com o Mem em campo), ult, baddies, joint (ataque conjunto),
+//              en (Energia que cada ação do Mem dá ao dono), reset (Charge depois do Apoio), epic (máx. de pilhas), enhEn (Energia do Básico aprimorado), adv (avanço do Apoio), back (avanço do dono quando o Mem some), bounces (golpes aleatórios do Baddies) }
+// Skill/Ult do dono chamam o Mem (X.summon). Charge 100% → o Mem age logo depois da ação em curso e usa o Apoio (avança o aliado de inp.memoTarget e aplica o buff "support" do kit); senão usa Baddies! Trouble!.
+// Ult dá 1 Epic; com Epic e o Mem em campo o Básico vira o ataque conjunto (gasta 1 Epic, +joint de Charge). inp.memoGone = { dono: n } faz o Mem sumir depois da ação nº n dele (o dono avança `back`%).
+const r1 = (x) => Math.round(x * 10) / 10;
+const memoU = (i) => i.units.mem;
+const memoCharge = (i, X, pct, why) => {   // Charge só existe com o Mem em campo; chegou a 100%: ele age logo depois da ação em curso
+  if (!i.on || !(pct > 0)) return;
+  i.charge = Math.min(100, i.charge + pct);
+  if (!i.ready && i.charge >= 100) { i.ready = true; X.advance(memoU(i), 100); X.note(X.e, `↳ ${memoU(i).name}: Charge em 100% (${why}) · age logo depois desta ação e usa “Lemme! Help You!”`); }
+};
+const memoEnter = (i, X) => {
+  const M = i.kit.memo, u = memoU(i), first = !i.seen; i.seen = true;
+  X.summon(u); i.on = true; i.charge = 0; i.ready = false; i.acc = 0;
+  X.note(X.e, `↳ ${i.kit.name}: invoca ${u.name} (SPD ${r2(u.spd)}) · age em ${u.next.toFixed(1)} AV`);
+  memoCharge(i, X, M.summon + (first ? M.first : 0), "ao entrar");
+};
+register({
+  key: "memo",
+  resolve: (d) => ({ ...d.memo }),
+  create: () => ({ on: false, charge: 0, acc: 0, ready: false, seen: false, epic: 0 }),
+  units: (kit, slot) => [{ id: "mem", name: kit.memo.name, spd: kit.memo.spd, i: 10 + slot, slot: 20 + slot }],
+  skillUse: (i, X) => {   // Skill do dono (I Choose You!)
+    if (X.a.slot !== i.slot) return;
+    if (!i.on) return memoEnter(i, X);
+    X.note(X.e, `↳ ${i.kit.name}: I Choose You! cura ${memoU(i).name} (+${i.kit.memo.skill}% Charge)`); memoCharge(i, X, i.kit.memo.skill, "Skill");
+  },
+  ult: (i, X) => {   // Together, Mem!: invoca se preciso, +Charge, 1 Epic e o Mem ataca todos
+    const M = i.kit.memo; if (!i.on) memoEnter(i, X);
+    memoCharge(i, X, M.ult, "Ult"); i.epic = Math.min(M.epic, i.epic + 1);
+    X.attack(memoU(i).slot, "aoe");   // o ataque é do Mem: conta como ataque de aliado (Archer, Tribbie)
+  },
+  basic: (i, X) => {   // Together, We Script Tomorrow! (Epic + Mem em campo)
+    const M = i.kit.memo; if (!i.on || !(i.epic > 0)) return false;
+    i.epic--; X.enh = true; X.enhName = "Básico aprimorado"; X.enB = M.enhEn; X.tg = "aoe";
+    X.note(X.e, `↳ ${i.kit.name}: Together, We Script Tomorrow! — ataque conjunto com ${memoU(i).name} (Epic ${i.epic}/${M.epic})`);
+    X.attack(memoU(i).slot, "aoe");   // a parte do Mem no ataque conjunto
+    memoCharge(i, X, M.joint, "ataque conjunto"); return true;
+  },
+  energyGain: (i, X) => {   // a cada `per` de Energia que os aliados regeneram (no total), +1% de Charge
+    if (!i.on || i.ready) return;
+    i.acc += X.eff; const n = Math.floor(i.acc / i.kit.memo.per + 1e-9);
+    if (n > 0) { i.acc -= n * i.kit.memo.per; memoCharge(i, X, n, "Energia do time"); }
+  },
+  act: (i, X) => {   // turno do Mem
+    const M = i.kit.memo, u = X.a, e = X.e;
+    if (i.ready) {   // Charge cheia: Lemme! Help You!
+      const v = (X.inp.memoTarget || {})[i.slot], tu = v === undefined || v === "" ? null : X.unit(v);
+      e.did = "Lemme! Help You!";
+      if (!tu) X.note(e, `⚠ ${u.name}: Lemme! Help You! sem alvo — escolha o aliado em “Apoio do Mem” (card Kits)`);
+      else { const self = tu === u; if (!self) X.advance(tu, M.adv); X.buff("support", i.slot); X.note(e, `↳ ${u.name}: Lemme! Help You! em ${tu.name}${self ? " (nele mesmo: sem avanço)" : ` · avança ${M.adv}%`} · Mem's Support por 3 turnos`); }
+      i.charge = M.reset; i.ready = false;
+    } else {         // Baddies! Trouble!: 4 golpes em inimigos aleatórios + 1 em todos
+      e.did = "Baddies! Trouble!"; X.attack(u.slot, "aoe", M.bounces); memoCharge(i, X, M.baddies, "Baddies! Trouble!");
+    }
+    X.addEnergy(i.slot, M.en);   // Energia da ação do Mem vai para o dono (só com o modelo de Energia)
+    const gone = (X.inp.memoGone || {})[i.slot];
+    if (gone !== undefined && gone !== "" && u.n === Number(gone)) {   // derrotado depois desta ação: No... Regrets avança o dono
+      X.dismiss(u); i.on = false; i.charge = 0; i.ready = false; i.acc = 0;
+      X.advance(X.unit(i.slot), M.back); X.note(e, `↳ ${u.name} desaparece (derrotado) · ${i.kit.name} avança ${M.back}% (No... Regrets)`);
+    }
+    e.chg = i.on ? r1(i.charge) : undefined;
+  },
+  expose: (i, X) => { X.e.chg = i.on ? r1(i.charge) : undefined; X.e.epic = i.epic; },
 });
 
 const api = { list, register, keys: () => list.map((m) => m.key) };

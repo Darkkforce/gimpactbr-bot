@@ -26,6 +26,8 @@ function resolve(id, eid, tech, spdMode, kits) {
   const d = (kits || KITS)[id]; if (!d) throw new Error("kit desconhecido: " + id);
   const k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0, tech: !!tech, B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
   if (d.turnStart) k.turnStart = d.turnStart;
+  if (d.startAdv) k.startAdv = d.startAdv;
+  if (tech && d.techDelay) k.techDelay = d.techDelay;   // atraso dos inimigos: só com a Técnica marcada
   if (d.buffs) k.buffs = d.buffs.map((b) => ({ ...b }));
   if (d.energy) k.energy = { ...d.energy, start: (d.energy.start || 0) + (tech ? d.energy.tech || 0 : 0) };   // Energia inicial já com a Técnica
   MECH.list.forEach((m) => { if (d[m.key]) k[m.key] = m.resolve ? m.resolve(d, { eid, tech }) : isObj(d[m.key]) ? { ...d[m.key] } : d[m.key]; });
@@ -43,7 +45,7 @@ function resolve(id, eid, tech, spdMode, kits) {
 // ── validação do catálogo ──────────────────────────────────────────────────────────────────────
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
-const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
+const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
 const ACTION = { B: new Set(["sp", "atk", "tg"]), S: new Set(["sp", "atk", "tg", "multi", "e1", "enh", "adv"]), U: new Set(["sp", "atk", "tg", "ch", "extra"]) }, TG = new Set(["st", "blast", "aoe"]);
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
@@ -67,7 +69,7 @@ function validate(kits) {
       if (a.e1) { if (!isObj(a.e1) || !num(a.e1.at) || !num(a.e1.sp)) bad(id, `${L}.e1 precisa ser { at, sp }`); }
       if (a.enh) { if (!isObj(a.enh)) bad(id, "S.enh precisa ser objeto"); else { checkNums(id, "S.enh", a.enh, ["min", "gem", "to", "per"]); if (!mkeys.has("gem") || !d.gem) warn(id, "S.enh sem mecânica gem: vale só a condição de SP (min)"); } }
     }
-    checkNums(id, "kit", d, ["cap", "techStart", "turnStart", "techCharges"]);
+    checkNums(id, "kit", d, ["cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay"]);
     Object.keys(d).forEach((f) => { if (!GENERIC.has(f) && !mkeys.has(f)) warn(id, `campo desconhecido: "${f}" (typo? mecânicas existentes: ${[...mkeys].join(", ")})`); });
     if (d.energy !== undefined) {   // Energia: { max (custo da Ult), B, S, U (energia ganha por ação), tech? (Técnica), start? (ao iniciar a batalha) } — ainda não usada pelo motor
       if (!isObj(d.energy)) bad(id, "energy precisa ser objeto { max, B, S, U }");
@@ -83,11 +85,20 @@ function validate(kits) {
       if (!Array.isArray(d.buffs)) bad(id, "buffs precisa ser uma lista");
       else d.buffs.forEach((b, x) => { const w = `buffs[${x}]`;
         if (!isObj(b) || typeof b.id !== "string" || typeof b.name !== "string") return bad(id, `${w} precisa de { id, name } (texto)`);
-        if (![].concat(b.on).every((o) => ["U", "S", "start", "sp", "gain"].includes(o))) bad(id, `${w}.on precisa ser "U", "S", "start", "sp" ou "gain" (ou lista)`);
-        if (!["self", "allies", "target", "enemies", "enemy", "actor"].includes(b.who)) bad(id, `${w}.who precisa ser self, allies, target, enemies, enemy ou actor`);
+        if (![].concat(b.on).every((o) => ["U", "S", "start", "sp", "gain", "support"].includes(o))) bad(id, `${w}.on precisa ser "U", "S", "start", "sp", "gain" ou "support" (ou lista)`);
+        if (!["self", "allies", "target", "enemies", "enemy", "actor", "supp"].includes(b.who)) bad(id, `${w}.who precisa ser self, allies, target, enemies, enemy, actor ou supp`);
         if (b.minSp !== undefined && !num(b.minSp)) bad(id, `${w}.minSp precisa ser número`);
         if (!(num(b.turns) && b.turns > 0)) bad(id, `${w}.turns precisa ser número > 0`);
         if (!["start", "end"].includes(b.tick)) bad(id, `${w}.tick precisa ser "start" ou "end"`); });
+    }
+    if (d.memo) {   // memoespírito com Charge: { name, spd, per, … }; spd e per > 0, o resto número
+      const MF = ["spd", "per", "summon", "first", "skill", "ult", "baddies", "joint", "en", "reset", "epic", "enhEn", "adv", "back", "bounces"];
+      if (!isObj(d.memo) || typeof d.memo.name !== "string" || !d.memo.name.trim()) bad(id, "memo precisa de { name, spd, per, … }");
+      else {
+        Object.keys(d.memo).forEach((f) => { if (f !== "name" && !MF.includes(f)) warn(id, `campo desconhecido em memo: "${f}"`); });
+        MF.forEach((f) => { if (!num(d.memo[f])) bad(id, `memo.${f} precisa ser número (veio ${JSON.stringify(d.memo[f])})`); });
+        if (num(d.memo.spd) && !(d.memo.spd > 0)) bad(id, "memo.spd precisa ser > 0"); if (num(d.memo.per) && !(d.memo.per > 0)) bad(id, "memo.per precisa ser > 0");
+      }
     }
     if (d.fua) { if (!isObj(d.fua) || !num(d.fua.en) || (d.fua.self !== undefined && typeof d.fua.self !== "boolean")) bad(id, "fua precisa de { en } numérico (self opcional, true/false)"); }
     [["fu", d.fu], ["fua", d.fua], ["joint", d.joint], ["S.enh", d.S && d.S.enh]].forEach(([w, o]) => { if (isObj(o) && o.tg !== undefined && !TG.has(o.tg)) bad(id, `${w}.tg precisa ser "st", "blast" ou "aoe"`); });

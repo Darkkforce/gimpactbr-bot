@@ -25,7 +25,7 @@ Módulos **não** mexem em funções globais: usam `HSRApp.on("render" | "snap" 
    `name`, `aliases`, `cap`, `techStart`, `turnStart`, `B/S/U` (`sp`, `atk`, `multi`, `e1`), `spdBuff`, `e` (eidolons), `desc`, `todo`.
 2. Rode `npm test`. O `validate()` pega campo com erro de digitação, número escrito como texto, eidolon inválido, alias repetido, `joint.by` inexistente.
 3. Regra que não cabe em número (ex.: um contador próprio)? Registre uma **mecânica** em `mechanics.js` com os ganchos que precisar
-   (`spChange`, `skill`, `skillUse`, `ultSp`, `ult`, `afterAction`, `expose`) e ligue pelo campo do kit. O motor não muda.
+   (`spChange`, `skill`, `skillUse`, `ultSp`, `ult`, `afterAction`, `expose`, `basic`, `energyGain`, `units`, `act`) e ligue pelo campo do kit. O motor não muda.
    Há um exemplo completo de mecânica nova em `test/kits.test.js`.
 4. Preencha `todo` com o que o kit **não** modela — aparece na tela.
 
@@ -42,6 +42,7 @@ cd vel && npm install && npm test
 - `test/model.test.js` — parsing/validações e **checagem cruzada** “ações garantidas” × motor de turnos.
 - `test/viz.test.js` — dados e SVG dos gráficos, comparação A × B.
 - `test/kits.test.js` — catálogo, nomes, validador, personagem novo só com dados, mecânica nova.
+- `test/memo.test.js` — invocação no meio da luta (`join`, unidade dormente, solver) e o kit do Desbravador da Recordação (Mem): números conferidos à mão + 300 cenários aleatórios de invariantes.
 - `test/ui.test.js` — abre o `index.html` real num DOM simulado (jsdom) e usa a tela; falha em qualquer erro de JavaScript. Sem `jsdom` instalado, é pulado.
 
 ## Buffs de SPD de regras: renovam e aceitam SPD base
@@ -75,6 +76,27 @@ cd vel && npm install && npm test
 - **Ordem de uma ação (definida e visível):** `antes do turno` (Ult `at −1`) → `início do turno` (duração `tick: "start"`, SP de turno) → `antes dos gastos de SP` (`at 0`) → `ação`, golpe a golpe (cada golpe: Energia própria em uma linha por ação, ataque extra do Archer e regen por alvo da Tribbie na hora; `at N` = depois do uso N) → `fim das ações` (`at 9`, depois `afterAction`: SP guardado voltando…) → `fim do turno` (SPD aplicado, expirou, avanços). O motor grava a fase em cada aviso (`ph`) e a tela abre um cabeçalho quando ela muda. Antes a energia por alvo e o ataque extra só entravam depois da Ult “no fim da ação”, por isso uma Ult que ficava disponível pelos golpes da própria ação falhava. **Skill sem SP (⚠) deixou de contar como golpe** (antes disparava o ataque extra e dava energia à Tribbie). Golden regravado: ordem de turnos (AV) idêntica nos 400 cenários; 6 mudaram de SP (todos por Skill sem SP) e 16 só na posição das linhas. A Skill aprimorada da Rin conta 1× cada inimigo (os ricochetes não somam alvos). Links `?x=` agora restauram também os kits. O campo ERR é o bônus em % (19 = +19%).
 - **Tela:** faixa “Ordem das ações”, painel de Energia (barra, marca do início, “Ult pronta após a Nª ação”), chip de Energia preenchido e ícones nas linhas de aviso.
 - Energia a 50% ou Tribbie fora do modelo de Energia não alteram o golden (`ev.enh` fica fora da impressão digital).
+
+## Invocações e memoespíritos no meio da luta
+
+O motor aceita unidades que **não estão em campo desde o AV 0**. Uma unidade *dormente* (`u.dormant`) fica fora da fila (`next = Infinity`) e entra por:
+
+- **`units[i].join = { a: slot do dono, n }`** (entrada do motor; na tela, o 4º campo da linha de Invocações: “entra após ação nº”). Entra logo depois da ação nº `n` do dono e age `10000/SPD` de AV depois. Se a invocação acompanha o SPD do dono (`own`/`pc`), usa o SPD que ele tem *naquele momento*.
+- **Mecânicas** (`mechanics.js`): `units(kit, slot)` declara a unidade (slots 20+ para memoespíritos), `X.summon(u)` a coloca em campo, `X.dismiss(u)` a tira (derrotada: sai da fila e perde os buffs; pode ser invocada de novo), `X.advance(u, pct)` avança quando a ação em curso termina (use 100 para “age logo”), `act(inst, X)` define o que a unidade faz no turno dela.
+- Ganchos novos: `basic` (aprimorar o Básico: `X.enh`, `X.enhName`, `X.enB`, `X.tg`), `energyGain` (toda Energia ganha por aliado com kit: `X.g` com ERR, `X.eff` o que de fato entrou).
+- Campos genéricos de kit: `startAdv` (% de avanço do personagem no início; **soma** ao “Avanço no início” da tela) e `techDelay` (% de atraso dos inimigos com a Técnica marcada; vale o maior da equipe).
+
+### Desbravador da Recordação (`tbr`)
+
+Mecânica `memo` (`kit.memo`, ver cabeçalho de `mechanics.js`). Fonte: dataset 800801… + `tools/wiki/playergirl4.txt` (a wiki é mais nova que o dataset: cura de 60% e HP do Mem 80% + 640).
+
+- Skill/Ult invocam o Mem (SPD 130 fixa). Entra com 50% de Charge (+40% na 1ª vez). Skill com o Mem em campo: +10%; Ult: +40%, o Mem ataca todos e dá 1 Epic (máx. 2).
+- A cada 10 de Energia que os aliados regeneram, +1% de Charge; Baddies! Trouble! +5%. Com 100% o Mem age logo depois da ação em curso e usa o **Apoio** no aliado escolhido em “Apoio do Mem” (avança 100%, buff por 3 turnos; nele mesmo não avança).
+- Com Epic e o Mem em campo, o Básico vira o ataque conjunto (gasta 1 Epic, +10% de Charge, 30 de Energia).
+- “Mem some após a ação nº” simula ele ser derrotado: a dona avança 25% e a próxima Skill/Ult o invoca de novo (50% de Charge, sem o bônus da 1ª vez).
+- **Confirmado:** `reset` — a Charge volta a 0% depois do Apoio; `en` — a Energia das ações do Mem vai para a dona. **Só a Energia que de fato entra gera Charge** (com a Energia cheia, ou na parte que passa do máximo, não gera).
+- **Limite:** a Energia do time só conta de aliados **com kit** (sem kit não há Energia no modelo); some conforme o catálogo cresce. **A conferir:** ataques do Mem contam como ataque de aliado (Archer, Tribbie).
+- **Não modelado:** E2 e E4, dano/True DMG do Apoio, vida do Mem, “Ult/Skill do Mem usada antes de ser invocado”. O “avanço de 30% no início” entra no motor, mas a análise “ações garantidas” (`model.js`) ainda não o conhece: nesse modo, some-o manualmente em “Avanço no início”.
 
 ## Próximos passos já previstos
 

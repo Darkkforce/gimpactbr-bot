@@ -81,6 +81,30 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
   assert(/Sem diferenças/.test($("vz_abc").textContent), "depois de voltar ao A, não deve haver diferença");
   w.restore({ ...w.snap(), l: {} }); w.render();
 
+  // 5f) Desbravador da Recordação: Mem aparece na linha do tempo, Apoio/“Mem some” entram na entrada do motor, invocação com “entra após a ação nº”
+  {
+    const before = JSON.parse(JSON.stringify(w.snap()));
+    set("nome", "Desbravador da Recordação"); set("spd", "150"); set("ciclos", "4"); fill(al[0], "DPS", "120"); fire($("ki_k0"), "change");
+    assert(/Kit aplicado: Desbravador da Recordação/.test($("ki_i0").textContent), "Auto não reconheceu o Desbravador da Recordação: " + $("ki_i0").textContent);
+    assert.notStrictEqual($("ki_mw0").style.display, "none", "campo “Apoio do Mem” não apareceu"); assert.notStrictEqual($("ki_gw0").style.display, "none");
+    assert([...$("ki_m0").options].some((o) => /Mem/.test(o.textContent) && o.value === "20") && [...$("ki_m0").options].some((o) => o.value === "1" && /DPS/.test(o.textContent)), "opções do Apoio: " + $("ki_m0").innerHTML);
+    assert.strictEqual($("ki_mw1").style.display, "none", "quem não tem memoespírito não deve ver o campo");
+    $("ki_m0").value = "1"; fire($("ki_m0"), "change"); $("ki_g0").value = "3"; fire($("ki_g0"), "input");
+    w.restore({ ...w.snap(), l: { "0:1": "S", "0:2": "B", "0:3": "B" } }); w.render();
+    const bi = w.buildInput(); assert(!bi.err, bi.err); assert.strictEqual(JSON.stringify(bi.memoTarget), '{"0":1}'); assert.strictEqual(JSON.stringify(bi.memoGone), '{"0":3}');
+    const txt = $("sim").textContent; assert(/Mem/.test(txt) && /Charge \d/.test(txt) && /Baddies! Trouble!/.test(txt), "Mem/Charge não apareceram na linha do tempo: " + txt.slice(0, 200));
+    assert(/invoca Mem/.test(txt) && /avanço de 30% no início da luta/.test(txt), "notas de invocação/avanço inicial não apareceram");
+    // salvar/restaurar guarda o alvo do Apoio e o “Mem some”
+    const sn = JSON.parse(JSON.stringify(w.snap())); assert(sn.mm && sn.mm[0][0] === "1" && sn.mm[0][1] === "3", "snap sem Apoio/Mem some: " + JSON.stringify(sn.mm));
+    $("ki_m0").value = ""; $("ki_g0").value = ""; w.restore(sn); assert.strictEqual($("ki_m0").value, "1"); assert.strictEqual($("ki_g0").value, "3");
+    // invocação genérica que entra no meio da luta
+    const sm = $("sm").querySelectorAll(".u")[0], [sa, sb, sj] = sm.querySelectorAll("input"); sa.value = "Garmentmaker"; sb.value = "80"; sm.querySelector("select").value = "0"; sj.value = "2"; fire(sa);
+    const ji = w.buildInput().units.find((u) => u.name === "Garmentmaker"); assert(ji && ji.join && ji.join.a === 0 && ji.join.n === 2, "join não entrou na entrada: " + JSON.stringify(ji));
+    w.render(); assert(/Garmentmaker entra em campo \(depois da 2ª ação de/.test($("sim").textContent), "invocação com join não entrou no meio da luta");
+    sj.value = ""; sa.value = ""; sb.value = ""; fire(sa);
+    w.restore(before); w.render();
+  }
+
   // 6) salvar/compartilhar: snapshot e restore ida e volta
   const snap = w.snap(); assert(snap.k && snap.n === "Foco", "snap não guardou os kits/nome");
   w.restore(JSON.parse(JSON.stringify(snap))); assert.strictEqual($("nome").value, "Foco");

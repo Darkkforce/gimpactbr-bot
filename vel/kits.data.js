@@ -1,7 +1,7 @@
 // vel/kits.data.js — CATÁLOGO de personagens para a contagem de SP (piloto: Sparkle, Archer, Rin Tohsaka, Tribbie).
 // É só DADO: nada aqui executa. Pensado para ser gerado/atualizado em massa e conferido por
 // HSRKitsCore.validate() — rode `npm test` depois de editar: o teste valida o catálogo inteiro.
-// Valores conferidos nos dados do jogo (repositório Mar-7th/StarRailRes) e nas informações do Archer passadas pelo usuário.
+// Valores conferidos nos dados do jogo (repositório Mar-7th/StarRailRes) e nas informações do Archer passadas pelo usuário. Desbravador da Recordação: dataset 800801… + texto da wiki (tools/wiki/playergirl4.txt).
 //
 // COMO ADICIONAR UM PERSONAGEM
 //   1. Crie uma entrada com id em minúsculas (ex.: "kafka"). Só estes campos genéricos já bastam para a maioria:
@@ -15,11 +15,13 @@
 //        S.enh     { min, gem, to, per }  Skill aprimorada (ver mecânica "gem")
 //        spdBuff   { label, base (SPD base), pct, turns }  buff de SPD do próprio kit (fixo = base × pct%; turns 0 = sempre)
 //        e         { <eidolon>: ajuste }  vale do eidolon indicado em diante (cap/turnStart/sp somam; o resto substitui)
+//        startAdv  % de avanço do próprio personagem no início da luta (traço; soma ao “Avanço no início” da tela)     techDelay  % de atraso dos inimigos ao entrar na luta com a Técnica marcada
 //        todo      o que este kit NÃO modela ainda (aparece na tela, para ninguém achar que está completo)
 //   2. Regra própria que não cabe em número → campo de uma MECÂNICA registrada em mechanics.js:
 //        fu    ataque extra por Cargas { c0, max, sp } (+ techCharges, U.ch)       bank   SP guardado da Ult (máx.)
 //        fua   ataque extra do Talento depois da Ult de outro aliado { en, self? } (Tribbie; só mexe na Energia)
 //        gem   Gem Energy { start, techStart, ult }                                joint  ataque conjunto { by, sp, atMost, uses }
+//        memo  memoespírito com Charge { name, spd, per, summon, first, skill, ult, baddies, joint, en, reset, epic, enhEn, adv, back, bounces } (Desbravador da Recordação — ver mechanics.js)
 //      Mecânica inédita: registre uma nova em mechanics.js (não precisa mexer no motor).
 (function (root) {
 const KITS = {
@@ -64,6 +66,14 @@ const KITS = {
     e: { 6: { fua: { self: true } } },                              // E6: o ataque extra também sai depois da Ult dela
     desc: "Sem limite de SP extra nem SP na Ult. Básico +1 SP; Skill −1 SP e não ataca (Numinosity: +24% de RES PEN para aliados, 3 turnos), então não ativa o ataque extra do Archer. A Ult ativa a Zona (2 turnos) e é um ataque. Talento: depois da Ult de outro aliado, ela faz um ataque extra (+5 de Energia, 1× por personagem; usar a Ult dela zera a contagem; no E6 também sai depois da própria Ult). Energia: começa com +30 do traço e ganha +1,5 por alvo atingido em ataques de aliados — conta os inimigos preenchidos na tela (Básico dela: até 3; ataques em área: todos; sem inimigos = 1).",
     todo: "Não modelados: Zona (DMG extra após ataques de aliados), Numinosity, inimigos derrotados no meio da luta (a conta usa os preenchidos) e eidolons que não mexem em SP/Energia." },
+  tbr: { name: "Desbravador da Recordação", aliases: ["desbravador da recordacao", "desbravadora da recordacao", "trailblazer remembrance", "remembrance trailblazer", "playergirl4"],
+    energy: { max: 160, B: 20, S: 30, U: 5 },   // wiki = dataset (tools/wiki/playergirl4.txt)
+    startAdv: 30, techDelay: 50,                // traço Rhapsode's Scepter: +30% de avanço no início · Técnica: inimigos −50% (Time Stop)
+    B: { sp: 1, tg: "st" }, S: { sp: -1, atk: false }, U: { sp: 0, atk: false },   // Skill e Ult não atacam o time: quem ataca na Ult é o Mem (mecânica memo)
+    memo: { name: "Mem", spd: 130, per: 10, summon: 50, first: 40, skill: 10, ult: 40, baddies: 5, joint: 10, en: 10, reset: 0, epic: 2, enhEn: 30, adv: 100, back: 25, bounces: 4 },
+    buffs: [{ id: "sup", name: "Mem's Support", icon: "🤝", on: "support", who: "supp", turns: 3, tick: "end" }],   // no aliado escolhido em “Apoio do Mem”
+    desc: "Memoespírito Mem (SPD 130). Skill −1 SP: invoca o Mem (já com 50% de Charge, +40% na 1ª vez) ou, com ele em campo, +10% de Charge. Ult (160 de Energia, +5): invoca se preciso, +40% de Charge, o Mem ataca todos e ganha 1 Epic (máx. 2). Com Epic e o Mem em campo o Básico (+1 SP) vira o ataque conjunto: gasta 1 Epic, +10% de Charge, 30 de Energia. A cada 10 de Energia que os aliados regeneram no total, +1% de Charge (Energia cheia não gera Charge); Baddies! Trouble! dá +5%. Com 100% de Charge o Mem age logo depois da ação em curso e usa Lemme! Help You!: avança em 100% o aliado escolhido em “Apoio do Mem” (nele mesmo não avança) e dá o buff Mem's Support por 3 turnos. Traço: avança 30% no início da luta. Técnica: inimigos atrasados em 50%. O Mem some se derrotado (campo “Mem some após a ação nº”): o dono avança 25%.",
+    todo: "Confirmado: a Charge volta a 0% depois do Apoio (memo.reset) e a Energia das ações do Mem vai para o dono (memo.en). Limite: só conta Energia de aliados COM kit (sem kit não há Energia no modelo) — some quando o catálogo crescer. Só a Energia que de fato entra gera Charge (cheio = 0). A conferir: ataques do Mem contam como ataque de aliado (Archer, Tribbie). Não modelados: E2 (8 de Energia quando outros memoespíritos agem), E4 (+3% de Charge por aliado sem Energia), dano e True DMG do Apoio, vida do Mem (use “Mem some após a ação nº”) e Mem agindo antes de a Skill/Ult o invocar." },
 };
 if (typeof module !== "undefined") module.exports = KITS; else root.HSRKitData = KITS;
 })(typeof window !== "undefined" ? window : globalThis);
