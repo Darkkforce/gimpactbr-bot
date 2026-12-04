@@ -10,6 +10,24 @@
 (function (root) {
 const MECH = typeof module !== "undefined" ? require("./mechanics.js") : root.HSRMech;
 const SP0 = { start: 3, max: 5 };
+const EPS = 1e-9, r2 = (x) => Math.round(x * 100) / 100;
+
+// ── Mods de SPD de uma unidade (peças puras do motor; o simulate só as chama) ───────────────────────────────────────────────────────────
+// mod = { p (% da SPD base), f (SPD fixa), left (ações do dono que restam; 1e9 = sempre), src (origem: a mesma origem RENOVA em vez de somar) }
+// SPD em batalha = base × (1 + Σp/100) + Σf, no mínimo 1.
+const spdOf = (t) => Math.max(1, t.base * (1 + t.mods.reduce((a, m) => a + m.p, 0) / 100) + t.mods.reduce((a, m) => a + (m.f || 0), 0));
+// Mod de um buff { p | f, base? }: com `base`, o p% incide na SPD BASE (vale base × p/100 fixos); sem ele, p% fica sobre a SPD digitada.
+// `bare` (mods de regra): sem `f` quando não há base — o formato que as regras sempre tiveram (o golden confere o formato).
+const makeMod = (b, left, src, bare) => (b.base != null && b.p ? { p: 0, f: (b.base * b.p) / 100, left, src } : bare ? { p: b.p, left, src } : { p: b.p || 0, f: b.f || 0, left, src });
+const putMod = (t, mod) => { t.mods = t.mods.filter((m) => m.src !== mod.src); t.mods.push(mod); };
+// Gasta 1 ação de duração dos mods de `a` e devolve os que expiraram (já removidos de a.mods). O chamador recalcula a SPD.
+const tickMods = (a) => { a.mods.forEach((m) => m.left--); const gone = a.mods.filter((m) => m.left <= 0); if (gone.length) a.mods = a.mods.filter((m) => m.left > 0); return gone; };
+const modName = (m) => `SPD ${m.p ? (m.p > 0 ? "+" : "") + r2(m.p) + "%" : "+" + r2(m.f || 0)}${m.src ? ` (${m.src})` : ""}`;
+
+// ── Fila de AV: quem age agora e com quem empatou ───────────────────────────────────────────────────────────────────────────────────────
+// Menor AV age primeiro. Empate (diferença ≤ 1e-9): vale `prio` (menor primeiro) e, se igual, quem vem antes na lista U (foco, aliados, inimigos, invocações).
+const pickNext = (U, prio) => { let a = U[0]; for (const u of U) if (u.next < a.next - EPS || (Math.abs(u.next - a.next) <= EPS && prio(u) < prio(a))) a = u; return a; };
+const tiedWith = (U, a) => U.filter((u) => u !== a && Math.abs(u.next - a.next) <= EPS);
 function simulate(inp, opt) {
   opt = opt || {};
   const rules = inp.rules, base = opt.base != null ? opt.base : inp.base, labels = inp.labels || {};
@@ -34,7 +52,7 @@ function simulate(inp, opt) {
   sp.silent = (v) => { muted = true; sp.cur = v; muted = false; };   // escreve o SP sem avisar as mecânicas (elas já contabilizaram)
   Object.keys(KS).forEach((q) => MECH.list.forEach((m) => { if (KS[q][m.key]) insts.push(Object.assign({ m, slot: +q, kit: KS[q] }, m.create ? m.create(KS[q], +q, { kits: KS }) : {})); }));
   // Energia (só com inp.energy): cada kit com kit.energy tem { cur, max, err }. B/S dão energia ao agir, a Ult gasta `max` e devolve energia.U; passar do máximo se perde.
-  const EN = inp.energy, ENG = {}, r2 = (x) => Math.round(x * 100) / 100;
+  const EN = inp.energy, ENG = {};
   if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cur: 0, err: Number(cf.err) || 0 }; ENG[q].cur = ENG[q].init = Math.min(en.max, Math.max(0, (en.max * (EN.startPct == null ? 50 : Number(EN.startPct) || 0)) / 100 + (en.start || 0) + (Number(cf.start) || 0))); } });   // começa com startPct% (padrão 50) da Energia máxima + o que o kit dá (en.start) + o extra da tela
   let curT = 0, phase;   // phase: etapa da ação em curso ("Antes do turno", "Início do turno", "Antes dos gastos de SP", "Ação", "Fim das ações", "Fim do turno"): vai em cada aviso para a tela agrupar   // AV da ação em curso: avisos que nascem fora de uma ação (Ult disponível) são marcados nele
   const gainEn = (slot, base) => {   // devolve a Energia ganha (já com ERR); avisa quando a Ult passa a estar disponível
@@ -140,12 +158,12 @@ function simulate(inp, opt) {
   rules.forEach((ru) => { if (ru.avs) ru.avs.forEach((x) => avEv.push({ av: x, ru, done: false })); });
   avEv.sort((p, q) => p.av - q.av);
   const nm = inp.names, xtra = new Map();
-  const chg = (t, T) => { const s = Math.max(1, t.base * (1 + t.mods.reduce((a, m) => a + m.p, 0) / 100) + t.mods.reduce((a, m) => a + (m.f || 0), 0)), rem = (t.next - T) * t.spd; t.spd = s; t.next = T + rem / s; U.forEach((m) => { if (m.own === t.slot) { m.base = (t.spd * m.pc) / 100; chg(m, T); } }); };
+  const chg = (t, T) => { const s = spdOf(t), rem = (t.next - T) * t.spd; t.spd = s; t.next = T + rem / s; U.forEach((m) => { if (m.own === t.slot) { m.base = (t.spd * m.pc) / 100; chg(m, T); } }); };
   const fire = (ru, T, src) => {
     const ts = ru.t === -3 ? U.filter((u) => u.slot >= 0 && u.slot <= 3) : U.filter((u) => u.slot === ru.t); if (!ts.length) return;
     if (ru.pct) ts.forEach((t) => { t.next = Math.max(T, t.next - (100 * ru.pct) / t.spd); });
     // SPD de regra: mesma regra + mesmo buff renova (não soma), como os buffs de kit (src por regra)
-    if (ru.spd && ru.spd.length) ts.forEach((t) => { ru.spd.forEach((m, mi) => { const src = `regra:${ru.ri != null ? ru.ri : rules.indexOf(ru)}:${mi}`; t.mods = t.mods.filter((x) => x.src !== src); t.mods.push(m.b != null ? { p: 0, f: (m.b * m.p) / 100, left: m.n || 1e9, src } : { p: m.p, left: m.n || 1e9, src }); }); chg(t, T); });
+    if (ru.spd && ru.spd.length) ts.forEach((t) => { ru.spd.forEach((m, mi) => { const src = `regra:${ru.ri != null ? ru.ri : rules.indexOf(ru)}:${mi}`; putMod(t, makeMod({ p: m.p, base: m.b }, m.n || 1e9, src, true)); }); chg(t, T); });
     if (ru.extra) ts.forEach((t) => xtra.set(t, (xtra.get(t) || 0) + ru.extra));
     if (ru.sp) sp.cur = Math.max(0, Math.min(sp.max, sp.cur + ru.sp));
     const what = [ru.pct ? (ru.pct > 0 ? `+${ru.pct}%` : `atraso ${-ru.pct}%`) : "", ...(ru.spd || []).map((m) => `SPD ${m.p > 0 ? "+" : ""}${m.p}%${m.b != null ? " da base " + m.b : ""}${m.n ? " x" + m.n : ""}`), ru.extra ? `+${ru.extra} extra` : "", ru.sp ? `${ru.sp > 0 ? "+" : ""}${ru.sp} SP` : ""].filter(Boolean).join(" ");
@@ -174,7 +192,7 @@ function simulate(inp, opt) {
     if (b.mode === "kit") BF.push({ slot: +q, f, turns: b.turns, on: "enh", src });   // renova depois da Skill aprimorada
   });
   (inp.spdBuffs || []).forEach((b) => BF.push({ ...b, src: b.src || "manual" }));
-  const addMod = (t, b, T, own) => { t.mods = t.mods.filter((m) => m.src !== b.src); t.mods.push(b.base != null && b.p ? { p: 0, f: (b.base * b.p) / 100, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src } : { p: b.p || 0, f: b.f || 0, left: b.turns ? b.turns + (own ? 1 : 0) : 1e9, src: b.src }); chg(t, T); };
+  const addMod = (t, b, T, own) => { putMod(t, makeMod(b, b.turns ? b.turns + (own ? 1 : 0) : 1e9, b.src)); chg(t, T); };
   const bTxt = (b) => `SPD +${b.f ? fmt2(b.f) : fmt2(b.p) + "%"}${b.turns ? ` por ${b.turns} ações` : " (sempre)"} · ${b.src}`;
   BF.filter((b) => b.on === "start").forEach((b) => { const t = U.find((u) => u.slot === b.slot); if (t) { addMod(t, b, 0, false); spdInfo.push(`${t.name}: ${bTxt(b)}`); } });
   const spdStart = U.filter((u) => u.k < 2).map((u) => ({ name: u.name, spd: u.spd }));   // SPD em batalha no início (com buffs)
@@ -206,7 +224,6 @@ function simulate(inp, opt) {
   const bFire = (when, ctx) => Object.keys(KS).forEach((q) => bApply(when, +q, curT, curA ? curA.slot : -1, ctx));
   gainHook = () => { if (curA) bFire("gain", {}); };
   const bTick = (a, T, phase) => BL.filter((b) => b.holder === a && b.def.tick === phase).forEach((b) => { if (--b.left <= 0) { BL.splice(BL.indexOf(b), 1); note({ av: T }, `↳ ${KS[b.owner].name}: ${b.def.name}${a.slot !== b.owner ? ` em ${a.name}` : ""} · expirou`); } });
-  const modName = (m) => `SPD ${m.p ? (m.p > 0 ? "+" : "") + r2(m.p) + "%" : "+" + r2(m.f || 0)}${m.src ? ` (${m.src})` : ""}`;
   const bSnap = () => [   // todos os buffs ativos agora: { n nome, ic ícone, l turnos que restam, h quem tem, o de quem veio, t quando diminui }
     ...BL.map((b) => ({ n: b.def.name, ic: b.def.icon || "✚", l: b.left, h: b.holder.name, o: KS[b.owner].name, t: b.def.tick })),
     ...U.flatMap((u) => u.mods.filter((m) => m.left < 1e8).map((m) => ({ n: modName(m), ic: "🚀", l: m.left, h: u.name, o: "", t: "end" }))),
@@ -218,13 +235,13 @@ function simulate(inp, opt) {
   // inp.tieBreak = "enemyFirst" faz os inimigos agirem primeiro nos empates — o pior caso, para conferir se a conta aguenta.
   const prio = inp.tieBreak === "enemyFirst" ? (u) => (u.k === 2 ? 0 : 1) : () => 0, MAXACT = 250, MAXLOOP = 3000;
   while (nAct < MAXACT && guard++ < MAXLOOP) {
-    let a = U[0]; for (const u of U) if (u.next < a.next - 1e-9 || (Math.abs(u.next - a.next) <= 1e-9 && prio(u) < prio(a))) a = u;
+    const a = pickNext(U, prio);
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next, tied = U.filter((u) => u !== a && Math.abs(u.next - T) <= 1e-9); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } spStep(a, e0); phase = "Fim do turno"; afterBuffs(a, T);
+    const T = a.next, tied = tiedWith(U, a); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } spStep(a, e0); phase = "Fim do turno"; afterBuffs(a, T);
     a.next = T + 10000 / a.spd;
-    if (a.mods.length) { a.mods.forEach((m) => m.left--); if (a.mods.some((m) => m.left <= 0)) { a.mods.filter((m) => m.left <= 0).forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); a.mods = a.mods.filter((m) => m.left > 0); chg(a, T); } }
+    if (a.mods.length) { const gone = tickMods(a); if (gone.length) { gone.forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); chg(a, T); } }
     bTick(a, T, "end");
     applyAdv(T);
     const mine = (ru) => ru.a === a.slot && (!ru.ns || ru.ns.has(a.n)), src = `${a.name} (${a.n}ª ação)`;
