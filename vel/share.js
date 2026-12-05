@@ -15,8 +15,8 @@ const wrap = (s, n) => { const out = []; let cur = ""; String(s).split(/\s+/).fo
 const fitName = (name, w, size) => { let z = size; const per = (q) => q * 0.62; while (z > 12 && String(name).length * per(z) > w) z--; return { t: cut(name, Math.max(4, Math.floor(w / per(z)))), size: z }; };   // largura estimada de fonte em negrito
 const FONT = `Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
 const W = 1080, PAD = 36, MAXORD = 36;
-const SECS = [["res", "Resultado"], ["sum", "Resumo"], ["sp", "Curva de SP"], ["det", "Detalhes das ações"], ["ev", "Avisos"], ["en", "Energia"]], DEFSECS = { res: 1, sum: 1, sp: 1, det: 1, ev: 1, en: 1 };
-const MAXDET = 30, MAXEV = 24;
+const SECS = [["res", "Resultado"], ["sum", "Resumo"], ["det", "Detalhes das ações"], ["en", "Energia"]], DEFSECS = { res: 1, sum: 1, det: 1, en: 1 };
+const MAXDET = 30;
 const ROLE = ["Foco", "Aliado", "Inimigo", "Invocação"], DID = { "Baddies! Trouble!": "Ataque", "Lemme! Help You!": "Apoio" };   // o que o memoespírito fez (e.did), em palavra curta
 
 // ── dados do setup ─────────────────────────────────────────────────────────────────────────────
@@ -25,7 +25,6 @@ function setupRows(v) {
   const nm = (slot) => ((sim.units.find((u) => u.slot === Number(slot)) || {}).name) || (inp.names || [])[slot] || "?";
   const rows = (inp.units || []).map((u) => {
     const k = kitOf[u.slot], notes = [];
-    if (k) notes.push("kit: " + k.name);
     if (u.S) notes.push(`+${u.S}% no início`);
     if (k && k.startAdv) notes.push(`+${k.startAdv}% início (traço)`);
     if (k && k.techDelay) notes.push(`Técnica: −${k.techDelay}% inimigos`);
@@ -46,32 +45,42 @@ function settings(v) {
   Object.keys(inp.memoTarget || {}).forEach((o) => L.push(`Apoio do Mem de ${nm(o)}: avança ${nm(inp.memoTarget[o])}`));
   Object.keys(inp.memoGone || {}).forEach((o) => L.push(`Mem de ${nm(o)} some após a ação ${inp.memoGone[o]} dele`));
   Object.keys(inp.skillAdv || {}).forEach((o) => { if (inp.skillAdv[o] !== "" && inp.skillAdv[o] !== undefined) L.push(`Skill de ${nm(o)} avança ${nm(inp.skillAdv[o])}`); });
-  const ul = Object.keys(inp.ultList || {}).reduce((a, k) => a + (inp.ultList[k] || []).length, 0); if (ul) L.push(`Ults marcadas fora do turno: ${ul}`);
   const rl = (v.rules || []).filter(Boolean); rl.slice(0, 6).forEach((t) => L.push("Regra: " + t)); if (rl.length > 6) L.push(`… e mais ${rl.length - 6} regra(s)`);
   return L;
 }
 
-function actLabel(e, lab) {   // nome da ação por extenso (a tela usa B / S / S★ / S×2 / Ult, com “+Ult” quando há Ult marcada)
-  const ul = /\+Ult$/.test(lab || ""), b = (lab || "").replace(/\+Ult$/, "");
+function actLabel(e, lab) {   // nome da ação por extenso (a tela usa B / S / S★ / S×2 / Ult). Ult fora do turno não é ação: aparece como item próprio (orderItems)
+  const b = (lab || "").replace(/\+Ult$/, "");
   const n = e.did ? e.did : e.enh ? e.enhName || "Skill aprimorada" : b === "B" ? "Básico" : b === "S" ? "Skill" : /^S×\d$/.test(b) ? `Skill ×${b[2]}` : b === "Ult" ? "Ult" : "—";
-  return n === "—" && ul ? "Ult marcada" : n + (ul ? " + Ult marcada" : "");
+  return n;
 }
 function extras(e) {
   const a = [];
   if (e.chg !== undefined) a.push(`Charge ${e.chg}%`); if (e.epic) a.push(`Epic ${e.epic}`); if (e.gem !== undefined) a.push(`Gem ${e.gem}`);
-  if (e.buffs && e.buffs.length) a.push("buffs: " + e.buffs.slice(0, 2).map((b) => `${b.n}${b.l ? ` (${b.l})` : ""}`).join(", ") + (e.buffs.length > 2 ? ` +${e.buffs.length - 2}` : ""));
   if (e.tie) a.push("empate de AV"); if (e.short) a.push("sem SP para a Skill"); if (e.ushort) a.push("Ult sem Energia");
   return a.join(" · ");
 }
+function orderItems(v, acts) {   // ações em ordem, com cada Ult (sim.ults) logo depois da ação em que ela saiu
+  const by = new Map();
+  (v.sim.ults || []).forEach((q) => {
+    let h = acts.findIndex((e) => !q.host.x && e.k === q.host.k && e.i === q.host.i && e.n === q.host.n);
+    if (h < 0) acts.forEach((e, j) => { if (e.av <= q.av + 1e-9) h = j; });   // saiu num turno extra: depois da última ação até o AV dela
+    if (h >= 0 && acts[h].slot === q.slot && /^Ult/.test(v.labelOf(acts[h]) || "")) return;   // Ult no próprio turno: já é a ação
+    if (!by.has(h)) by.set(h, []); by.get(h).push(q);
+  });
+  const items = []; (by.get(-1) || []).forEach((q) => items.push({ u: q }));
+  acts.forEach((e, j) => { items.push({ a: e }); (by.get(j) || []).forEach((q) => items.push({ u: q })); });
+  return items;
+}
 function stats(v) {   // números do resumo: ações por unidade e SP
-  const { sim } = v, acts = sim.ev.filter((e) => !e.mark && !e.x), per = sim.units.map((u) => { const a = acts.filter((e) => e.k === u.k && e.i === u.i); return { u, n: a.length, first: a[0] && a[0].av, last: a.length ? a[a.length - 1].av : undefined }; });
+  const { sim } = v, acts = sim.ev.filter((e) => !e.mark && !e.x), per = sim.units.map((u) => { const a = acts.filter((e) => e.k === u.k && e.i === u.i); return { u, n: a.length, first: a[0] && a[0].av, last: a.length ? a[a.length - 1].av : undefined, ults: (sim.ults || []).filter((q) => q.slot === u.slot && u.k < 2).map((q) => q.av) }; });
   const pts = [sim.spStart, ...acts.filter((e) => e.k < 2 && e.sp !== undefined).map((e) => e.sp)].filter((x) => x !== undefined);
   return { per, sp: pts.length ? { start: sim.spStart, min: Math.min(...pts), max: Math.max(...pts), end: pts[pts.length - 1], lim: sim.spMax } : null, short: acts.filter((e) => e.short).length, ties: acts.filter((e) => e.tie).length, groups: [acts.filter((e) => e.k < 2).length, acts.filter((e) => e.k === 2).length, acts.filter((e) => e.k === 3).length] };
 }
 
 // ── desenho ────────────────────────────────────────────────────────────────────────────────────
 function svg(v, o0) {
-  const O = { ...DEFSECS, ...(o0 || {}) }, { sim } = v, ev = sim.ev, acts = ev.filter((e) => !e.mark && !e.x), shown = acts.slice(0, MAXORD), base = Math.max(1, v.base || 1);
+  const O = { ...DEFSECS, ...(o0 || {}) }, { sim } = v, ev = sim.ev, acts = ev.filter((e) => !e.mark && !e.x), base = Math.max(1, v.base || 1), items = orderItems(v, acts), shownItems = items.slice(0, MAXORD), shown = shownItems.filter((it) => it.a).map((it) => it.a);
   const col = (e) => v.color(sim.units.find((u) => u.k === e.k && u.i === e.i) || e);
   let y = PAD, g = "";
   const T = (x, yy, s, o = {}) => `<text x="${x}" y="${yy}" font-size="${o.size || 18}" fill="${o.fill || "#e5ecff"}"${o.bold ? ' font-weight="700"' : ""}${o.anchor ? ` text-anchor="${o.anchor}"` : ""}>${esc(s)}</text>`;
@@ -103,14 +112,14 @@ function svg(v, o0) {
   }
   // resumo: ações por unidade e SP
   if (O.sum) {
-    const S = stats(v), L = [], X1s = [PAD, PAD + 330, PAD + 450, PAD + 570, PAD + 720], iSpd = (u) => { const q = (v.inp.units || []).find((x) => x.slot === u.slot); return q ? q.spd : u.spd; };
+    const S = stats(v), L = [], X1s = [PAD, PAD + 290, PAD + 370, PAD + 450, PAD + 580, PAD + 720], iSpd = (u) => { const q = (v.inp.units || []).find((x) => x.slot === u.slot); return q ? q.spd : u.spd; };
     if (S.sp) L.push(`SP: início ${S.sp.start} · mínimo ${S.sp.min} · máximo ${S.sp.max} (limite ${S.sp.lim}) · final ${S.sp.end}`);
     L.push(`Ações até o AV limite — aliados: ${S.groups[0]} · inimigos: ${S.groups[1]}${S.groups[2] ? ` · invocações/memoespíritos: ${S.groups[2]}` : ""}`);
     if (S.short) L.push(`Skills sem SP: ${S.short}`); if (S.ties) L.push(`Empates de AV resolvidos pela regra de empate: ${S.ties}`);
     const hh = 50 + 26 + S.per.length * 26 + 14 + L.length * 24 + 8;
     g += panel(y, hh) + T(PAD, y + 30, "Resumo", { size: 20, bold: 1, fill: "#fff" });
-    ["Unidade", "SPD", "Ações", "1ª ação (AV)", "Última ação (AV)"].forEach((t, i) => { g += T(X1s[i] + (i ? 0 : 22), y + 58, t, { size: 13, fill: "#7d8fb3" }); });
-    S.per.forEach((r, i) => { const cy = y + 84 + i * 26; g += `<circle cx="${PAD + 6}" cy="${cy - 5}" r="6" fill="${v.color(r.u)}"/>` + T(PAD + 22, cy, ...nm2((r.u.k === 2 ? "Inimigo " : "") + r.u.name, 290, 16)) + T(X1s[1], cy, String(r1(iSpd(r.u))), { size: 16 }) + T(X1s[2], cy, String(r.n), { size: 16, bold: 1 }) + T(X1s[3], cy, r.first === undefined ? "—" : r.first.toFixed(1), { size: 16 }) + T(X1s[4], cy, r.last === undefined ? "—" : r.last.toFixed(1), { size: 16 }); });
+    ["Unidade", "SPD", "Ações", "1ª ação (AV)", "Última ação (AV)", "Ults (AV)"].forEach((t, i) => { g += T(X1s[i] + (i ? 0 : 22), y + 58, t, { size: 13, fill: "#7d8fb3" }); });
+    S.per.forEach((r, i) => { const cy = y + 84 + i * 26; g += `<circle cx="${PAD + 6}" cy="${cy - 5}" r="6" fill="${v.color(r.u)}"/>` + T(PAD + 22, cy, ...nm2((r.u.k === 2 ? "Inimigo " : "") + r.u.name, 255, 16)) + T(X1s[1], cy, String(r1(iSpd(r.u))), { size: 16 }) + T(X1s[2], cy, String(r.n), { size: 16, bold: 1 }) + T(X1s[3], cy, r.first === undefined ? "—" : r.first.toFixed(1), { size: 16 }) + T(X1s[4], cy, r.last === undefined ? "—" : r.last.toFixed(1), { size: 16 }) + (r.u.k < 2 ? T(X1s[5], cy, r.ults.length ? cut(r.ults.map((a) => a.toFixed(1)).join(", "), 28) : "—", { size: 16, fill: r.ults.length ? "#f5b301" : "#5f7197" }) : ""); });
     let ly = y + 84 + S.per.length * 26; g += `<line x1="${PAD}" x2="${W - PAD}" y1="${ly - 12}" y2="${ly - 12}" stroke="#24345a"/>`;
     L.forEach((t) => { g += T(PAD, ly + 8, t, { size: 15, fill: "#c9d6f2" }); ly += 24; });
     y += hh + 16;
@@ -129,50 +138,35 @@ function svg(v, o0) {
       const o = ord.get(e), x = r1(X(e.av));
       g += o ? `<circle cx="${x}" cy="${cy}" r="11" fill="${v.color(u)}" stroke="#0b1220" stroke-width="2"/>` + T(x, cy + 4, String(o), { size: o > 9 ? 11 : 12, bold: 1, fill: "#fff", anchor: "middle" }) : `<circle cx="${x}" cy="${cy}" r="4" fill="${v.color(u)}"/>`;
     });
+    (sim.ults || []).filter((q) => u.k < 2 && q.slot === u.slot && q.av <= base + 1e-9).forEach((q) => { const x = r1(X(q.av)); g += `<polygon points="${x},${cy - 21} ${x + 6},${cy - 15} ${x},${cy - 9} ${x - 6},${cy - 15}" fill="#f5b301" stroke="#0b1220" stroke-width="1.5"/>`; });   // ◆ = Ult
   });
+  if ((sim.ults || []).length) g += T(W - PAD, y + 30, "◆ Ult", { size: 14, fill: "#f5b301", anchor: "end" });
   y += h2 + 16;
   // ordem das ações
-  const COLS = 3, CW = (W - 2 * PAD) / COLS, RW = 38, rowsN = Math.ceil(shown.length / COLS), h3 = 56 + rowsN * RW + 8;
-  g += panel(y, h3) + T(PAD, y + 30, `Ordem das ações${acts.length > MAXORD ? ` · primeiras ${MAXORD} de ${acts.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
-  shown.forEach((e, j) => {
-    const cx = PAD + (j % COLS) * CW, cy = y + 56 + Math.floor(j / COLS) * RW + 14, lab = (v.labelOf(e) || "") + (e.did ? " " + (DID[e.did] || cut(e.did, 9)) : "");
-    g += `<circle cx="${cx + 13}" cy="${cy - 5}" r="13" fill="${col(e)}"/>` + T(cx + 13, cy, String(j + 1), { size: 13, bold: 1, fill: "#fff", anchor: "middle" }) + T(cx + 34, cy, ...nm2(e.who, 150, 17)) + (lab ? T(cx + 192, cy, lab, { size: 14, fill: "#ffd166" }) : "") + T(cx + CW - 20, cy, e.av.toFixed(1), { size: 14, fill: "#9fb0cf", anchor: "end" });
+  const COLS = 3, CW = (W - 2 * PAD) / COLS, RW = 38, rowsN = Math.ceil(shownItems.length / COLS), h3 = 56 + rowsN * RW + 8;
+  g += panel(y, h3) + T(PAD, y + 30, `Ordem das ações${items.length > MAXORD ? ` · primeiras ${MAXORD} de ${items.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
+  let num = 0;
+  shownItems.forEach((it, j) => {
+    const cx = PAD + (j % COLS) * CW, cy = y + 56 + Math.floor(j / COLS) * RW + 14;
+    if (it.u) { g += `<circle cx="${cx + 13}" cy="${cy - 5}" r="13" fill="#f5b301"/>` + T(cx + 13, cy, "U", { size: 13, bold: 1, fill: "#1a1a1a", anchor: "middle" }) + T(cx + 34, cy, ...nm2(it.u.name, 150, 17)) + T(cx + 192, cy, "Ult", { size: 14, bold: 1, fill: "#f5b301" }) + T(cx + CW - 20, cy, it.u.av.toFixed(1), { size: 14, fill: "#9fb0cf", anchor: "end" }); return; }
+    const e = it.a, lab = (v.labelOf(e) || "") + (e.did ? " " + (DID[e.did] || cut(e.did, 9)) : ""); num++;
+    g += `<circle cx="${cx + 13}" cy="${cy - 5}" r="13" fill="${col(e)}"/>` + T(cx + 13, cy, String(num), { size: 13, bold: 1, fill: "#fff", anchor: "middle" }) + T(cx + 34, cy, ...nm2(e.who, 150, 17)) + (lab ? T(cx + 192, cy, lab, { size: 14, fill: "#ffd166" }) : "") + T(cx + CW - 20, cy, e.av.toFixed(1), { size: 14, fill: "#9fb0cf", anchor: "end" });
   });
   y += h3 + 16;
-  // curva de SP
-  const pts = [{ av: 0, sp: sim.spStart }, ...acts.filter((e) => e.k < 2 && e.sp !== undefined).map((e) => ({ av: e.av, sp: e.sp, u: sim.units.find((u) => u.k === e.k && u.i === e.i), short: !!e.short }))].filter((q) => q.sp !== undefined);
-  if (O.sp && pts.length > 1) {
-    const CH = 150, h5 = 56 + CH + 52, x0 = PAD + 40, x1 = W - PAD - 10, ymax = Math.max(1, sim.spMax || 5), top5 = y + 52, bot5 = top5 + CH, XX = (a) => x0 + ((x1 - x0) * Math.min(a, base)) / base, YY = (q) => bot5 - (CH * q) / ymax;
-    g += panel(y, h5) + T(PAD, y + 30, "Curva de SP", { size: 20, bold: 1, fill: "#fff" });
-    for (let q = 0; q <= ymax; q += ymax > 10 ? 2 : 1) g += `<line x1="${x0}" x2="${x1}" y1="${r1(YY(q))}" y2="${r1(YY(q))}" stroke="#24345a"/>` + T(x0 - 8, r1(YY(q)) + 4, String(q), { size: 12, fill: "#7d8fb3", anchor: "end" });
-    for (let a = 0; a <= base + 1e-9; a += step) g += T(r1(XX(a)), bot5 + 18, String(a), { size: 12, fill: "#7d8fb3", anchor: "middle" });
-    let d = `M${r1(XX(0))} ${r1(YY(pts[0].sp))}`; pts.slice(1).forEach((q) => { d += ` H${r1(XX(q.av))} V${r1(YY(q.sp))}`; }); d += ` H${r1(XX(base))}`;
-    g += `<path d="${d}" fill="none" stroke="#6ea8ff" stroke-width="2.5"/>`;
-    pts.slice(1).forEach((q) => { g += `<circle cx="${r1(XX(q.av))}" cy="${r1(YY(q.sp))}" r="${q.short ? 6 : 5}" fill="${q.short ? "#ff4d4d" : q.u ? v.color(q.u) : "#6ea8ff"}" stroke="#0b1220" stroke-width="1.5"/>`; });
-    g += T(PAD, bot5 + 42, "Cada ponto é uma ação de aliado (SP depois dela). Vermelho = faltou SP para a Skill.", { size: 13, fill: "#7d8fb3" });
-    y += h5 + 16;
-  }
   // detalhes das ações
   if (O.det && acts.length) {
-    const rd = acts.slice(0, MAXDET), xs = [PAD, PAD + 40, PAD + 112, PAD + 310, PAD + 520, PAD + 592, PAD + 690], h6 = 50 + 30 + rd.length * 28 + 10;
-    g += panel(y, h6) + T(PAD, y + 30, `Detalhes das ações${acts.length > MAXDET ? ` · primeiras ${MAXDET} de ${acts.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
-    ["#", "AV", "Unidade", "Ação", "SP", "Energia", "Extras"].forEach((t, i) => { g += T(xs[i] + (i === 0 ? 0 : 0), y + 58, t, { size: 13, fill: "#7d8fb3" }); });
-    rd.forEach((e, j) => {
-      const cy = y + 88 + j * 28, lab = actLabel(e, v.labelOf(e) || ""), ex = extras(e);
+    const rd = items.slice(0, MAXDET), xs = [PAD, PAD + 40, PAD + 112, PAD + 310, PAD + 520, PAD + 592, PAD + 690], h6 = 50 + 30 + rd.length * 28 + 10;
+    g += panel(y, h6) + T(PAD, y + 30, `Detalhes das ações${items.length > MAXDET ? ` · primeiras ${MAXDET} de ${items.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
+    ["#", "AV", "Unidade", "Ação", "SP", "Energia", "Extras"].forEach((t, i) => { g += T(xs[i], y + 58, t, { size: 13, fill: "#7d8fb3" }); });
+    let nd = 0;
+    rd.forEach((it, j) => {
+      const cy = y + 88 + j * 28;
       if (j % 2 === 0) g += `<rect x="${PAD / 2 + 6}" y="${cy - 19}" width="${W - PAD - 12}" height="28" rx="6" fill="#1b2a4a" opacity=".7"/>`;
-      g += `<circle cx="${PAD + 10}" cy="${cy - 5}" r="10" fill="${col(e)}"/>` + T(PAD + 10, cy - 1, String(j + 1), { size: 11, bold: 1, fill: "#fff", anchor: "middle" }) + T(xs[1], cy, e.av.toFixed(1), { size: 15, fill: "#c9d6f2" }) + T(xs[2], cy, ...nm2(e.who, 185, 15)) + T(xs[3], cy, cut(lab, 26), { size: 15, fill: lab === "—" ? "#5f7197" : "#ffd166" }) + (e.sp !== undefined ? T(xs[4], cy, "SP " + e.sp, { size: 15, fill: e.short ? "#ff8787" : "#c9d6f2" }) : "") + (e.en !== undefined ? T(xs[5], cy, `${e.en}/${e.enMax}`, { size: 15, fill: e.en >= e.enMax ? "#ffd166" : "#c9d6f2" }) : "") + (ex ? T(xs[6], cy, cut(ex, 54), { size: 13, fill: "#b8c6e6" }) : "");
+      if (it.u) { g += `<circle cx="${PAD + 10}" cy="${cy - 5}" r="10" fill="#f5b301"/>` + T(PAD + 10, cy - 1, "U", { size: 11, bold: 1, fill: "#1a1a1a", anchor: "middle" }) + T(xs[1], cy, it.u.av.toFixed(1), { size: 15, fill: "#c9d6f2" }) + T(xs[2], cy, ...nm2(it.u.name, 185, 15)) + T(xs[3], cy, "Ult", { size: 15, bold: 1, fill: "#f5b301" }) + T(xs[6], cy, cut(`na ação ${it.u.host.n} de ${it.u.host.who}`, 54), { size: 13, fill: "#b8c6e6" }); return; }
+      const e = it.a, lab = actLabel(e, v.labelOf(e) || ""), ex = extras(e); nd++;
+      g += `<circle cx="${PAD + 10}" cy="${cy - 5}" r="10" fill="${col(e)}"/>` + T(PAD + 10, cy - 1, String(nd), { size: 11, bold: 1, fill: "#fff", anchor: "middle" }) + T(xs[1], cy, e.av.toFixed(1), { size: 15, fill: "#c9d6f2" }) + T(xs[2], cy, ...nm2(e.who, 185, 15)) + T(xs[3], cy, cut(lab, 26), { size: 15, fill: lab === "—" ? "#5f7197" : "#ffd166" }) + (e.sp !== undefined ? T(xs[4], cy, "SP " + e.sp, { size: 15, fill: e.short ? "#ff8787" : "#c9d6f2" }) : "") + (e.en !== undefined ? T(xs[5], cy, `${e.en}/${e.enMax}`, { size: 15, fill: e.en >= e.enMax ? "#ffd166" : "#c9d6f2" }) : "") + (ex ? T(xs[6], cy, cut(ex, 54), { size: 13, fill: "#b8c6e6" }) : "");
     });
     y += h6 + 16;
-  }
-  // avisos da simulação (marcas: invocações, buffs, Ult disponível, avanços…)
-  if (O.ev) {
-    const ms = sim.ev.filter((e) => e.mark && e.text);
-    if (ms.length) {
-      const sm = ms.slice(0, MAXEV), h7 = 50 + sm.length * 24 + (ms.length > MAXEV ? 24 : 0) + 8;
-      g += panel(y, h7) + T(PAD, y + 30, `Avisos da simulação${ms.length > MAXEV ? ` · primeiros ${MAXEV} de ${ms.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
-      sm.forEach((m, j) => { const cy = y + 60 + j * 24; g += T(PAD, cy, `AV ${m.av.toFixed(1)}`, { size: 14, fill: "#7d8fb3" }) + T(PAD + 90, cy, cut(m.text.replace(/^↳\s*/, ""), 118), { size: 14, fill: "#c9d6f2" }); });
-      y += h7 + 16;
-    }
   }
   // Energia (quem tem kit com Energia)
   if (O.en && sim.energyOn) {
@@ -208,9 +202,9 @@ function open(view) {
   const old = document.getElementById("shareOv"); if (old) old.remove();
   let O = loadSecs(), blob = null, seq = 0;
   const ov = document.createElement("div"); ov.id = "shareOv";
-  ov.style.cssText = "position:fixed;inset:0;z-index:99;background:#000c;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:10px";
+  ov.style.cssText = "position:fixed;inset:0;z-index:99;background:#000000f2;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:10px";
   ov.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px"><button type="button" class="add" data-a="share">📤 Compartilhar</button><button type="button" class="add" data-a="save">⬇️ Baixar</button><button type="button" class="add" data-a="copy">📋 Copiar</button><button type="button" class="add" data-a="close">✕ Fechar</button></div>`
-    + `<div id="shareSecs" style="display:flex;gap:4px 12px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;color:#fff;font-size:13px">${SECS.map(([k, t]) => `<label style="white-space:nowrap;cursor:pointer"><input type="checkbox" data-s="${k}"${O[k] ? " checked" : ""}> ${t}</label>`).join("")}</div>`
+    + `<div id="shareSecs" style="display:flex;gap:8px 16px;flex-wrap:wrap;justify-content:center;align-items:center;margin-bottom:8px">${SECS.map(([k, t]) => `<label style="display:inline-flex!important;align-items:center;gap:6px;margin:0!important;padding:0;font-size:13px!important;color:#fff!important;white-space:nowrap;cursor:pointer"><input type="checkbox" data-s="${k}"${O[k] ? " checked" : ""} style="width:16px!important;height:16px!important;margin:0!important;padding:0!important;flex:none;accent-color:#3b82f6">${t}</label>`).join("")}</div>`
     + `<div id="shareMsg" style="color:#fff;font-size:13px;margin-bottom:6px;text-align:center">Gerando imagem…</div><img id="shareImg" alt="Ordem das ações" style="max-width:min(100%,720px);height:auto;border-radius:10px;background:#0b1220">`;
   document.body.appendChild(ov);
   const img = ov.querySelector("#shareImg"), msg = ov.querySelector("#shareMsg");
@@ -232,6 +226,6 @@ function open(view) {
     if (a === "copy") { (navigator.clipboard && window.ClipboardItem ? navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]) : Promise.reject()).then(() => say("✅ Imagem copiada: cole no Telegram."), () => say("Não deu para copiar aqui: use Baixar ou segure a imagem.")); }
   });
 }
-const api = { svg, setupRows, settings, stats, actLabel, extras, png, open, SECS };
+const api = { svg, setupRows, settings, stats, orderItems, actLabel, extras, png, open, SECS };
 if (node) module.exports = api; else root.HSRShare = api;
 })(typeof window !== "undefined" ? window : globalThis);

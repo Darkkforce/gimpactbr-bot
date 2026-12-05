@@ -73,6 +73,7 @@ function simulate(inp, opt) {
   // Ult de um personagem (no turno dele ou marcada no turno de outro): o SP é tratado pela mecânica (ultSp) ou, sem ela, aplica kit.U.sp; depois os efeitos extras
   const castUlt = (slot, X) => {
     const es = ENG[slot];
+    ultLog.push({ av: X.e.av, slot: Number(slot), name: (U.find((u) => u.slot === Number(slot) && u.k < 2) || KS[slot]).name, host: { k: X.e.k, i: X.e.i, n: X.e.n, x: !!X.e.x, who: X.e.who }, when: X.when });
     if (es) {   // Energia: gasta o máximo (⚠ se faltava) e ganha a energia da própria Ult
       const before = es.cur; if (before + 1e-9 < es.max) { X.e.ushort = true; X.note(X.e, `⚠ ${KS[slot].name}: Ult sem Energia suficiente (${r2(before)}/${es.max})`); }
       es.cur = Math.max(0, before - es.max); gainEn(slot, es.kit.energy.U); X.note(X.e, `↳ ${KS[slot].name}: Ult${X.when ? " " + X.when : ""} · Energia ${r2(before)} → ${r2(es.cur)}`);
@@ -189,7 +190,7 @@ function simulate(inp, opt) {
   U.forEach((u) => { u.base = u.spd; u.mods = []; });
   U.forEach((u) => { if (u.join) u.dormant = true; u.n = 0; u.next = u.dormant ? Infinity : Math.max(0, 10000 - 100 * (u.S + ((u.k < 2 && KS[u.slot] && KS[u.slot].startAdv) || 0))) / u.spd; });   // startAdv do kit soma ao avanço de início da tela
   const ign = rules.filter((ru) => (ru.a !== -2 && !U.some((u) => u.slot === ru.a)) || (ru.t !== -3 && !U.some((u) => u.slot === ru.t))).length;
-  const ev = [], avEv = [];
+  const ev = [], avEv = [], ultLog = [];   // ultLog: toda Ult que saiu { av, slot, name, host: { k, i, n, x, who } (a ação em que saiu), when } — vai em sim.ults
   rules.forEach((ru) => { if (ru.avs) ru.avs.forEach((x) => avEv.push({ av: x, ru, done: false })); });
   avEv.sort((p, q) => p.av - q.av);
   const nm = inp.names, xtra = new Map();
@@ -296,7 +297,7 @@ function simulate(inp, opt) {
   }
   // truncated: a simulação parou nos limites de segurança (250 ações / 3000 passos) com ações ainda dentro do AV pedido — o resultado está incompleto
   const truncated = (nAct >= MAXACT || guard >= MAXLOOP) && U.some((u) => u.next <= base + 1e-9);
-  return { ev, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw || Object.keys(ENG).length > 0, ultCasters: Object.keys(ENG).length ? Object.keys(ENG).map((q) => ({ slot: +q, name: KS[q].name, max: ENG[q].max })) : uw ? [{ slot: uw.slot, name: uw.kit.name }] : [], energyOn: Object.keys(ENG).length > 0, energyInit: Object.fromEntries(Object.keys(ENG).map((q) => [q, { cur: r2(ENG[q].init), max: ENG[q].max }])), spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
+  return { ev, ults: ultLog, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw || Object.keys(ENG).length > 0, ultCasters: Object.keys(ENG).length ? Object.keys(ENG).map((q) => ({ slot: +q, name: KS[q].name, max: ENG[q].max })) : uw ? [{ slot: uw.slot, name: uw.kit.name }] : [], energyOn: Object.keys(ENG).length > 0, energyInit: Object.fromEntries(Object.keys(ENG).map((q) => [q, { cur: r2(ENG[q].init), max: ENG[q].max }])), spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
 }
 
 // A condição como função da SPD: ok(v) simula com a unidade `slot` valendo v e diz se a condição vale.

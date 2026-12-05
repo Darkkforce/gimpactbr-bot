@@ -113,8 +113,8 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     const im = ov.querySelector("img"); assert(im && im.src.startsWith("data:image/svg+xml"), "sem imagem no painel"); assert.strictEqual(ov.querySelectorAll("button[data-a]").length, 4);
     // caixas de seção: refazem a imagem na hora e lembram a escolha
     const cbs = [...ov.querySelectorAll("#shareSecs input")], svgTxt = () => decodeURIComponent(ov.querySelector("img").src.split(",")[1]);
-    assert.strictEqual(cbs.length, 6); assert(cbs.every((c) => c.checked), "padrão: tudo ligado");
-    ["Resultado", "garantida", "Resumo", "Curva de SP", "Detalhes das ações"].forEach((t) => assert(svgTxt().includes(t), "imagem sem: " + t));
+    assert.strictEqual(cbs.length, 4); assert(cbs.every((c) => c.checked), "padrão: tudo ligado");
+    ["Resultado", "garantida", "Resumo", "Detalhes das ações"].forEach((t) => assert(svgTxt().includes(t), "imagem sem: " + t));
     const det = cbs.find((c) => c.dataset.s === "det"); det.checked = false; fire(det, "change"); assert(!svgTxt().includes("Detalhes das ações"), "desligar Detalhes não refez a imagem"); assert(svgTxt().includes("Resumo"));
     det.checked = true; fire(det, "change"); assert(svgTxt().includes("Detalhes das ações"), "religar Detalhes não refez a imagem");   // (a escolha fica no localStorage; no jsdom file:// ele é bloqueado — conferido no Chromium)
     ov.querySelector('button[data-a="close"]').click(); assert(!$("shareOv"), "o painel não fechou");

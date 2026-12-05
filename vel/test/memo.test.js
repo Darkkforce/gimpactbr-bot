@@ -80,6 +80,7 @@ const tbKit = (tech) => ({ slot: 0, kit: resolve("tbr", 0, !!tech) });
   const tb = acts(s, "TB"), mem = acts(s, "Mem");
   assert.strictEqual(tb[0].en, 5); assert.strictEqual(tb[0].epic, 1); assert.strictEqual(tb[0].chg, 100); assert.strictEqual(mem[0].did, "Lemme! Help You!");
   assert(notes(s, /Ult \(antes dos gastos do turno\) · Energia 160 → 5/).length === 1);
+  assert.strictEqual(s.ults.length, 1); const ul = s.ults[0]; near(ul.av, 46.67, "AV da Ult"); assert.strictEqual(ul.slot, 0); assert.strictEqual(ul.name, "TB"); assert.deepStrictEqual({ ...ul.host }, { k: 0, i: 0, n: 1, x: false, who: "TB" }); assert(/antes dos gastos/.test(ul.when), "sim.ults guarda quando a Ult saiu");
   assert(notes(s, /Archer: ataque extra \+1 SP/).length >= 1, "ataque do Mem ativa o ataque extra do Archer");
   assert.strictEqual(tb[1].enh, true); assert.strictEqual(tb[1].enhName, "Básico aprimorado"); assert.strictEqual(tb[1].epic, 0); assert.strictEqual(tb[1].sp, 3);   // Básico aprimorado: +1 SP, gasta o Epic
   assert(notes(s, /Together, We Script Tomorrow! — ataque conjunto com Mem \(Epic 0\/2\)/).length === 1);
