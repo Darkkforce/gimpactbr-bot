@@ -10,7 +10,7 @@ const base = (o = {}) => ({ units: [{ name: "TB", spd: 150, k: 0, i: 0, slot: 0,
 {
   const v = view(base()), o = S.svg(v), doc = parse(o.svg), txt = doc.documentElement.textContent;
   assert.strictEqual(doc.documentElement.getAttribute("width"), "1080"); assert.strictEqual(Number(doc.documentElement.getAttribute("height")), o.h); assert(o.h > 600);
-  ["HSR · Ordem das ações", "TB — 150 SPD", "Setup", "+30% início (traço)", "Memoespírito", "Mem", "130 SPD", "Apoio do Mem de TB: avança Archer", "Mem de TB some após a ação 2 dele", "Linha do tempo · 0 → 330 AV", "Ordem das ações", "Energia · início → última ação", "04/12/2026"].forEach((t) => assert(txt.includes(t), "faltou: " + t));
+  ["HSR · Ordem das ações", "TB — 150 SPD", "Setup", "+30% início (traço)", "Memoespírito", "Mem", "130 SPD", "Apoio do Mem de TB: avança Archer", "Mem de TB some após a ação 2 dele", "Linha do tempo · 0 → 330 AV", "Ordem das ações", "04/12/2026"].forEach((t) => assert(txt.includes(t), "faltou: " + t));
   ["kit:", "buffs", "marcada", "Curva de SP", "Avisos da simulação"].forEach((t) => assert(!txt.includes(t), "não deveria aparecer: " + t));
   assert(!/NaN|undefined|Infinity|\[object/.test(o.svg), "valor inválido no SVG");
   const acts = v.sim.ev.filter((e) => !e.mark && !e.x); const n = doc.querySelectorAll("circle").length; assert(n >= acts.length, "um ponto por ação");
@@ -39,10 +39,11 @@ const base = (o = {}) => ({ units: [{ name: "TB", spd: 150, k: 0, i: 0, slot: 0,
 // seções: Resultado, Resumo, Curva de SP, Detalhes, Avisos e Energia — ligadas por padrão, cada uma pode ser desligada
 {
   const res = { big: "5 ações garantidas com 150 SPD", ideal: "Run ideal (sem atraso): 6 ações garantidas", rows: [1, 2, 3, 4, 5, 6].map((n) => ({ label: `${n} ações`, value: `${60 + n * 14} SPD`, cur: n === 5 })) };
-  const v = view(base(), { res }), all = parse(S.svg(v).svg).documentElement.textContent, ALL = { res: 1, sum: 1, det: 1, en: 1 };
-  ["Resultado", "5 ações garantidas com 150 SPD", "Run ideal (sem atraso)", "74 SPD", "Resumo", "Unidade", "1ª ação (AV)", "Ults (AV)", "SP: início 3", "Detalhes das ações", "Básico aprimorado", "Lemme! Help You!", "Charge", "Energia · início → última ação"].forEach((t) => assert(all.includes(t), "faltou: " + t));
-  const off = { res: 0, sum: 0, det: 0, en: 0 }, none = S.svg(v, off), nt = parse(none.svg).documentElement.textContent;
+  const v = view(base(), { res }), all = parse(S.svg(v).svg).documentElement.textContent, ALL = { res: 1, sum: 1, det: 1 };
+  ["Resultado", "5 ações garantidas com 150 SPD", "Run ideal (sem atraso)", "74 SPD", "Resumo", "Unidade", "1ª ação (AV)", "Ults (AV)", "SP: início 3", "Detalhes das ações", "Básico aprimorado", "Lemme! Help You!", "Charge", "Energia"].forEach((t) => assert(all.includes(t), "faltou: " + t));
+  const off = { res: 0, sum: 0, det: 0 }, none = S.svg(v, off), nt = parse(none.svg).documentElement.textContent;
   ["Resultado", "Resumo", "Detalhes das ações", "Energia ·"].forEach((t) => assert(!nt.includes(t), "deveria sumir: " + t));
+  assert(!all.includes("Energia ·"), "a seção Energia foi removida");
   ["Setup", "Linha do tempo", "Ordem das ações"].forEach((t) => assert(nt.includes(t), "sempre aparece: " + t)); assert(none.h < S.svg(v).h / 2, "desligar as seções encurta a imagem");
   Object.keys(ALL).forEach((k) => { const t = parse(S.svg(v, { ...off, [k]: 1 }).svg).documentElement.textContent; assert.strictEqual(S.SECS.find((q) => q[0] === k)[1] && true, true); assert(t.length > nt.length, "seção " + k + " não acrescentou nada"); });
   assert.strictEqual(S.svg(v).svg, S.svg(v, ALL).svg, "padrão = tudo ligado");

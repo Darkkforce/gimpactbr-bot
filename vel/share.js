@@ -5,7 +5,7 @@
 // view = { focus, spd, label, cycle, base, first, isAS, fw, S, sim, inp, color(u), labelOf(e), rules[], res?, stamp? }
 //   sim = resultado de HSREngine.simulate · inp = entrada do motor (units, kits, names, memoTarget…)
 //   res = { big, ideal?, rows: [{ label, value, cur? }] }  resultado “ações garantidas / SPD necessária” (a tela monta; sem ele a seção some)
-// svg(view, opts): opts = seções ligadas { res, sum, sp, det, ev, en } (todas ligadas se omitido). Setup, linha do tempo e ordem das ações sempre aparecem.
+// svg(view, opts): opts = seções ligadas { res, sum, det } (todas ligadas se omitido). Setup, linha do tempo e ordem das ações sempre aparecem.
 (function (root) {
 const node = typeof module !== "undefined";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -15,7 +15,7 @@ const wrap = (s, n) => { const out = []; let cur = ""; String(s).split(/\s+/).fo
 const fitName = (name, w, size) => { let z = size; const per = (q) => q * 0.62; while (z > 12 && String(name).length * per(z) > w) z--; return { t: cut(name, Math.max(4, Math.floor(w / per(z)))), size: z }; };   // largura estimada de fonte em negrito
 const FONT = `Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
 const W = 1080, PAD = 36, MAXORD = 36;
-const SECS = [["res", "Resultado"], ["sum", "Resumo"], ["det", "Detalhes das ações"], ["en", "Energia"]], DEFSECS = { res: 1, sum: 1, det: 1, en: 1 };
+const SECS = [["res", "Resultado"], ["sum", "Resumo"], ["det", "Detalhes das ações"]], DEFSECS = { res: 1, sum: 1, det: 1 };
 const MAXDET = 30;
 const ROLE = ["Foco", "Aliado", "Inimigo", "Invocação"], DID = { "Baddies! Trouble!": "Ataque", "Lemme! Help You!": "Apoio" };   // o que o memoespírito fez (e.did), em palavra curta
 
@@ -167,19 +167,6 @@ function svg(v, o0) {
       g += `<circle cx="${PAD + 10}" cy="${cy - 5}" r="10" fill="${col(e)}"/>` + T(PAD + 10, cy - 1, String(nd), { size: 11, bold: 1, fill: "#fff", anchor: "middle" }) + T(xs[1], cy, e.av.toFixed(1), { size: 15, fill: "#c9d6f2" }) + T(xs[2], cy, ...nm2(e.who, 185, 15)) + T(xs[3], cy, cut(lab, 26), { size: 15, fill: lab === "—" ? "#5f7197" : "#ffd166" }) + (e.sp !== undefined ? T(xs[4], cy, "SP " + e.sp, { size: 15, fill: e.short ? "#ff8787" : "#c9d6f2" }) : "") + (e.en !== undefined ? T(xs[5], cy, `${e.en}/${e.enMax}`, { size: 15, fill: e.en >= e.enMax ? "#ffd166" : "#c9d6f2" }) : "") + (ex ? T(xs[6], cy, cut(ex, 54), { size: 13, fill: "#b8c6e6" }) : "");
     });
     y += h6 + 16;
-  }
-  // Energia (quem tem kit com Energia)
-  if (O.en && sim.energyOn) {
-    const keys = Object.keys(sim.energyInit), h4 = 50 + keys.length * 28 + 6;
-    g += panel(y, h4) + T(PAD, y + 30, "Energia · início → última ação", { size: 20, bold: 1, fill: "#fff" });
-    keys.forEach((q, i) => {
-      const u = sim.units.find((x) => x.slot === +q); if (!u) return;
-      const I = sim.energyInit[q], rs = acts.filter((e) => e.k === u.k && e.i === u.i && e.en !== undefined), last = rs.length ? rs[rs.length - 1].en : I.cur, j = rs.findIndex((e) => e.en >= e.enMax);
-      const cy = y + 62 + i * 28, p = (x) => Math.min(1, x / I.max), bx = PAD + 190, bw = 330;
-      g += T(PAD, cy, ...nm2(u.name, 178, 16, v.color(u))) + `<rect x="${bx}" y="${cy - 13}" width="${bw}" height="14" rx="7" fill="#0f1a31"/><rect x="${bx}" y="${cy - 13}" width="${r1(bw * p(last))}" height="14" rx="7" fill="${v.color(u)}"/>`
-        + T(bx + bw + 14, cy, `${I.cur} → ${last}/${I.max}`, { size: 15, fill: "#c9d6f2" }) + T(bx + bw + 140, cy, I.cur >= I.max ? "Ult pronta desde o início" : j >= 0 ? `Ult pronta após a ${rs[j].n}ª ação (AV ${rs[j].av.toFixed(1)})` : "não enche no período", { size: 14, fill: "#ffd166" });
-    });
-    y += h4 + 16;
   }
   if (sim.truncated) { g += T(PAD, y + 16, "A simulação parou no limite de segurança: a ordem está incompleta.", { size: 15, fill: "#ff8787" }); y += 30; }
   g += T(PAD, y + 14, "Simulação de ordem de ações · valores calculados, não medidos no jogo", { size: 13, fill: "#5f7197" }); y += 34;
