@@ -42,7 +42,7 @@ cd vel && npm install && npm test
 - `test/model.test.js` — parsing/validações e **checagem cruzada** “ações garantidas” × motor de turnos.
 - `test/viz.test.js` — dados e SVG dos gráficos, comparação A × B.
 - `test/kits.test.js` — catálogo, nomes, validador, personagem novo só com dados, mecânica nova.
-- `share.js` — imagem do cenário para compartilhar (botão **📷 Imagem**): setup, linha do tempo numerada, ordem das ações e Energia. O desenho é um SVG puro (`HSRShare.svg(view)`, roda no Node); na tela ele vira PNG (2×) e abre um painel com Compartilhar / Baixar / Copiar. `test/share.test.js` valida o SVG.
+- `share.js` — imagem do cenário para compartilhar (botão **📷 Imagem**). Sempre: setup, linha do tempo numerada e ordem das ações. Seções que o painel liga/desliga (a escolha fica salva): **Resultado** (ações garantidas e SPD necessária), **Resumo** (ações por unidade, SP mín/máx), **Curva de SP**, **Detalhes das ações** (SP, Energia, Charge, Epic, buffs, empate; 30 primeiras), **Avisos da simulação** (24 primeiros) e **Energia**. O desenho é um SVG puro (`HSRShare.svg(view, seções)`, roda no Node); na tela ele vira PNG (2×) com Compartilhar / Baixar / Copiar. `test/share.test.js` valida o SVG.
 - `test/memo.test.js` — invocação no meio da luta (`join`, unidade dormente, solver) e o kit do Desbravador da Recordação (Mem): números conferidos à mão + 300 cenários aleatórios de invariantes.
 - `test/ui.test.js` — abre o `index.html` real num DOM simulado (jsdom) e usa a tela; falha em qualquer erro de JavaScript. Sem `jsdom` instalado, é pulado.
 

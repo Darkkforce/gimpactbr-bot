@@ -2,8 +2,10 @@
 // A parte de desenho é pura (roda no Node, ver test/share.test.js): svg(view) devolve { svg, w, h }.
 // A parte de tela (open) converte o SVG em PNG num <canvas> e abre um painel com Compartilhar / Baixar / Copiar (ou segurar a imagem).
 //
-// view = { focus, spd, label, cycle, base, first, isAS, fw, S, sim, inp, color(u), labelOf(e), rules[], stamp? }
+// view = { focus, spd, label, cycle, base, first, isAS, fw, S, sim, inp, color(u), labelOf(e), rules[], res?, stamp? }
 //   sim = resultado de HSREngine.simulate · inp = entrada do motor (units, kits, names, memoTarget…)
+//   res = { big, ideal?, rows: [{ label, value, cur? }] }  resultado “ações garantidas / SPD necessária” (a tela monta; sem ele a seção some)
+// svg(view, opts): opts = seções ligadas { res, sum, sp, det, ev, en } (todas ligadas se omitido). Setup, linha do tempo e ordem das ações sempre aparecem.
 (function (root) {
 const node = typeof module !== "undefined";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -13,6 +15,8 @@ const wrap = (s, n) => { const out = []; let cur = ""; String(s).split(/\s+/).fo
 const fitName = (name, w, size) => { let z = size; const per = (q) => q * 0.62; while (z > 12 && String(name).length * per(z) > w) z--; return { t: cut(name, Math.max(4, Math.floor(w / per(z)))), size: z }; };   // largura estimada de fonte em negrito
 const FONT = `Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
 const W = 1080, PAD = 36, MAXORD = 36;
+const SECS = [["res", "Resultado"], ["sum", "Resumo"], ["sp", "Curva de SP"], ["det", "Detalhes das ações"], ["ev", "Avisos"], ["en", "Energia"]], DEFSECS = { res: 1, sum: 1, sp: 1, det: 1, ev: 1, en: 1 };
+const MAXDET = 30, MAXEV = 24;
 const ROLE = ["Foco", "Aliado", "Inimigo", "Invocação"], DID = { "Baddies! Trouble!": "Ataque", "Lemme! Help You!": "Apoio" };   // o que o memoespírito fez (e.did), em palavra curta
 
 // ── dados do setup ─────────────────────────────────────────────────────────────────────────────
@@ -47,9 +51,27 @@ function settings(v) {
   return L;
 }
 
+function actLabel(e, lab) {   // nome da ação por extenso (a tela usa B / S / S★ / S×2 / Ult, com “+Ult” quando há Ult marcada)
+  const ul = /\+Ult$/.test(lab || ""), b = (lab || "").replace(/\+Ult$/, "");
+  const n = e.did ? e.did : e.enh ? e.enhName || "Skill aprimorada" : b === "B" ? "Básico" : b === "S" ? "Skill" : /^S×\d$/.test(b) ? `Skill ×${b[2]}` : b === "Ult" ? "Ult" : "—";
+  return n === "—" && ul ? "Ult marcada" : n + (ul ? " + Ult marcada" : "");
+}
+function extras(e) {
+  const a = [];
+  if (e.chg !== undefined) a.push(`Charge ${e.chg}%`); if (e.epic) a.push(`Epic ${e.epic}`); if (e.gem !== undefined) a.push(`Gem ${e.gem}`);
+  if (e.buffs && e.buffs.length) a.push("buffs: " + e.buffs.slice(0, 2).map((b) => `${b.n}${b.l ? ` (${b.l})` : ""}`).join(", ") + (e.buffs.length > 2 ? ` +${e.buffs.length - 2}` : ""));
+  if (e.tie) a.push("empate de AV"); if (e.short) a.push("sem SP para a Skill"); if (e.ushort) a.push("Ult sem Energia");
+  return a.join(" · ");
+}
+function stats(v) {   // números do resumo: ações por unidade e SP
+  const { sim } = v, acts = sim.ev.filter((e) => !e.mark && !e.x), per = sim.units.map((u) => { const a = acts.filter((e) => e.k === u.k && e.i === u.i); return { u, n: a.length, first: a[0] && a[0].av, last: a.length ? a[a.length - 1].av : undefined }; });
+  const pts = [sim.spStart, ...acts.filter((e) => e.k < 2 && e.sp !== undefined).map((e) => e.sp)].filter((x) => x !== undefined);
+  return { per, sp: pts.length ? { start: sim.spStart, min: Math.min(...pts), max: Math.max(...pts), end: pts[pts.length - 1], lim: sim.spMax } : null, short: acts.filter((e) => e.short).length, ties: acts.filter((e) => e.tie).length, groups: [acts.filter((e) => e.k < 2).length, acts.filter((e) => e.k === 2).length, acts.filter((e) => e.k === 3).length] };
+}
+
 // ── desenho ────────────────────────────────────────────────────────────────────────────────────
-function svg(v) {
-  const { sim } = v, ev = sim.ev, acts = ev.filter((e) => !e.mark && !e.x), shown = acts.slice(0, MAXORD), base = Math.max(1, v.base || 1);
+function svg(v, o0) {
+  const O = { ...DEFSECS, ...(o0 || {}) }, { sim } = v, ev = sim.ev, acts = ev.filter((e) => !e.mark && !e.x), shown = acts.slice(0, MAXORD), base = Math.max(1, v.base || 1);
   const col = (e) => v.color(sim.units.find((u) => u.k === e.k && u.i === e.i) || e);
   let y = PAD, g = "";
   const T = (x, yy, s, o = {}) => `<text x="${x}" y="${yy}" font-size="${o.size || 18}" fill="${o.fill || "#e5ecff"}"${o.bold ? ' font-weight="700"' : ""}${o.anchor ? ` text-anchor="${o.anchor}"` : ""}>${esc(s)}</text>`;
@@ -72,6 +94,27 @@ function svg(v) {
   yy += 8; g += `<line x1="${PAD}" x2="${W - PAD}" y1="${yy - 16}" y2="${yy - 16}" stroke="#24345a"/>`;
   stLines.forEach((s) => { g += T(PAD, yy + 6, s, { size: 16, fill: "#c9d6f2" }); yy += 24; });
   y += h1 + 16;
+  // resultado: ações garantidas / SPD necessária (a tela monta v.res)
+  if (O.res && v.res && v.res.rows && v.res.rows.length) {
+    const R = v.res, C2 = 5, CW2 = (W - 2 * PAD) / C2, rn = Math.ceil(R.rows.length / C2), q0 = y + 66 + (R.ideal ? 34 : 10) + 14, hh = q0 - y + rn * 32 + 8;
+    g += panel(y, hh) + T(PAD, y + 30, "Resultado", { size: 20, bold: 1, fill: "#fff" }) + T(PAD, y + 68, R.big, { size: 24, bold: 1, fill: "#ffd166" }) + (R.ideal ? T(PAD, y + 98, R.ideal, { size: 15, fill: "#9fb0cf" }) : "");
+    R.rows.forEach((r, j) => { const cx = PAD + (j % C2) * CW2, cy = q0 + Math.floor(j / C2) * 32 + 14; if (r.cur) g += `<rect x="${r1(cx - 8)}" y="${cy - 19}" width="${r1(CW2 - 10)}" height="28" rx="8" fill="#2b4fa8"/>`; g += T(cx, cy, r.label, { size: 14, fill: r.cur ? "#fff" : "#9fb0cf" }) + T(cx + CW2 - 24, cy, r.value, { size: 14, bold: 1, fill: "#fff", anchor: "end" }); });
+    y += hh + 16;
+  }
+  // resumo: ações por unidade e SP
+  if (O.sum) {
+    const S = stats(v), L = [], X1s = [PAD, PAD + 330, PAD + 450, PAD + 570, PAD + 720], iSpd = (u) => { const q = (v.inp.units || []).find((x) => x.slot === u.slot); return q ? q.spd : u.spd; };
+    if (S.sp) L.push(`SP: início ${S.sp.start} · mínimo ${S.sp.min} · máximo ${S.sp.max} (limite ${S.sp.lim}) · final ${S.sp.end}`);
+    L.push(`Ações até o AV limite — aliados: ${S.groups[0]} · inimigos: ${S.groups[1]}${S.groups[2] ? ` · invocações/memoespíritos: ${S.groups[2]}` : ""}`);
+    if (S.short) L.push(`Skills sem SP: ${S.short}`); if (S.ties) L.push(`Empates de AV resolvidos pela regra de empate: ${S.ties}`);
+    const hh = 50 + 26 + S.per.length * 26 + 14 + L.length * 24 + 8;
+    g += panel(y, hh) + T(PAD, y + 30, "Resumo", { size: 20, bold: 1, fill: "#fff" });
+    ["Unidade", "SPD", "Ações", "1ª ação (AV)", "Última ação (AV)"].forEach((t, i) => { g += T(X1s[i] + (i ? 0 : 22), y + 58, t, { size: 13, fill: "#7d8fb3" }); });
+    S.per.forEach((r, i) => { const cy = y + 84 + i * 26; g += `<circle cx="${PAD + 6}" cy="${cy - 5}" r="6" fill="${v.color(r.u)}"/>` + T(PAD + 22, cy, ...nm2((r.u.k === 2 ? "Inimigo " : "") + r.u.name, 290, 16)) + T(X1s[1], cy, String(r1(iSpd(r.u))), { size: 16 }) + T(X1s[2], cy, String(r.n), { size: 16, bold: 1 }) + T(X1s[3], cy, r.first === undefined ? "—" : r.first.toFixed(1), { size: 16 }) + T(X1s[4], cy, r.last === undefined ? "—" : r.last.toFixed(1), { size: 16 }); });
+    let ly = y + 84 + S.per.length * 26; g += `<line x1="${PAD}" x2="${W - PAD}" y1="${ly - 12}" y2="${ly - 12}" stroke="#24345a"/>`;
+    L.forEach((t) => { g += T(PAD, ly + 8, t, { size: 15, fill: "#c9d6f2" }); ly += 24; });
+    y += hh + 16;
+  }
   // linha do tempo
   const X0 = PAD + 190, X1 = W - PAD - 10, X = (av) => X0 + ((X1 - X0) * Math.min(av, base)) / base, RH = 38, n = sim.units.length, h2 = 66 + n * RH + 12;
   g += panel(y, h2) + T(PAD, y + 30, `Linha do tempo · 0 → ${base} AV`, { size: 20, bold: 1, fill: "#fff" });
@@ -96,8 +139,43 @@ function svg(v) {
     g += `<circle cx="${cx + 13}" cy="${cy - 5}" r="13" fill="${col(e)}"/>` + T(cx + 13, cy, String(j + 1), { size: 13, bold: 1, fill: "#fff", anchor: "middle" }) + T(cx + 34, cy, ...nm2(e.who, 150, 17)) + (lab ? T(cx + 192, cy, lab, { size: 14, fill: "#ffd166" }) : "") + T(cx + CW - 20, cy, e.av.toFixed(1), { size: 14, fill: "#9fb0cf", anchor: "end" });
   });
   y += h3 + 16;
+  // curva de SP
+  const pts = [{ av: 0, sp: sim.spStart }, ...acts.filter((e) => e.k < 2 && e.sp !== undefined).map((e) => ({ av: e.av, sp: e.sp, u: sim.units.find((u) => u.k === e.k && u.i === e.i), short: !!e.short }))].filter((q) => q.sp !== undefined);
+  if (O.sp && pts.length > 1) {
+    const CH = 150, h5 = 56 + CH + 52, x0 = PAD + 40, x1 = W - PAD - 10, ymax = Math.max(1, sim.spMax || 5), top5 = y + 52, bot5 = top5 + CH, XX = (a) => x0 + ((x1 - x0) * Math.min(a, base)) / base, YY = (q) => bot5 - (CH * q) / ymax;
+    g += panel(y, h5) + T(PAD, y + 30, "Curva de SP", { size: 20, bold: 1, fill: "#fff" });
+    for (let q = 0; q <= ymax; q += ymax > 10 ? 2 : 1) g += `<line x1="${x0}" x2="${x1}" y1="${r1(YY(q))}" y2="${r1(YY(q))}" stroke="#24345a"/>` + T(x0 - 8, r1(YY(q)) + 4, String(q), { size: 12, fill: "#7d8fb3", anchor: "end" });
+    for (let a = 0; a <= base + 1e-9; a += step) g += T(r1(XX(a)), bot5 + 18, String(a), { size: 12, fill: "#7d8fb3", anchor: "middle" });
+    let d = `M${r1(XX(0))} ${r1(YY(pts[0].sp))}`; pts.slice(1).forEach((q) => { d += ` H${r1(XX(q.av))} V${r1(YY(q.sp))}`; }); d += ` H${r1(XX(base))}`;
+    g += `<path d="${d}" fill="none" stroke="#6ea8ff" stroke-width="2.5"/>`;
+    pts.slice(1).forEach((q) => { g += `<circle cx="${r1(XX(q.av))}" cy="${r1(YY(q.sp))}" r="${q.short ? 6 : 5}" fill="${q.short ? "#ff4d4d" : q.u ? v.color(q.u) : "#6ea8ff"}" stroke="#0b1220" stroke-width="1.5"/>`; });
+    g += T(PAD, bot5 + 42, "Cada ponto é uma ação de aliado (SP depois dela). Vermelho = faltou SP para a Skill.", { size: 13, fill: "#7d8fb3" });
+    y += h5 + 16;
+  }
+  // detalhes das ações
+  if (O.det && acts.length) {
+    const rd = acts.slice(0, MAXDET), xs = [PAD, PAD + 40, PAD + 112, PAD + 310, PAD + 520, PAD + 592, PAD + 690], h6 = 50 + 30 + rd.length * 28 + 10;
+    g += panel(y, h6) + T(PAD, y + 30, `Detalhes das ações${acts.length > MAXDET ? ` · primeiras ${MAXDET} de ${acts.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
+    ["#", "AV", "Unidade", "Ação", "SP", "Energia", "Extras"].forEach((t, i) => { g += T(xs[i] + (i === 0 ? 0 : 0), y + 58, t, { size: 13, fill: "#7d8fb3" }); });
+    rd.forEach((e, j) => {
+      const cy = y + 88 + j * 28, lab = actLabel(e, v.labelOf(e) || ""), ex = extras(e);
+      if (j % 2 === 0) g += `<rect x="${PAD / 2 + 6}" y="${cy - 19}" width="${W - PAD - 12}" height="28" rx="6" fill="#1b2a4a" opacity=".7"/>`;
+      g += `<circle cx="${PAD + 10}" cy="${cy - 5}" r="10" fill="${col(e)}"/>` + T(PAD + 10, cy - 1, String(j + 1), { size: 11, bold: 1, fill: "#fff", anchor: "middle" }) + T(xs[1], cy, e.av.toFixed(1), { size: 15, fill: "#c9d6f2" }) + T(xs[2], cy, ...nm2(e.who, 185, 15)) + T(xs[3], cy, cut(lab, 26), { size: 15, fill: lab === "—" ? "#5f7197" : "#ffd166" }) + (e.sp !== undefined ? T(xs[4], cy, "SP " + e.sp, { size: 15, fill: e.short ? "#ff8787" : "#c9d6f2" }) : "") + (e.en !== undefined ? T(xs[5], cy, `${e.en}/${e.enMax}`, { size: 15, fill: e.en >= e.enMax ? "#ffd166" : "#c9d6f2" }) : "") + (ex ? T(xs[6], cy, cut(ex, 54), { size: 13, fill: "#b8c6e6" }) : "");
+    });
+    y += h6 + 16;
+  }
+  // avisos da simulação (marcas: invocações, buffs, Ult disponível, avanços…)
+  if (O.ev) {
+    const ms = sim.ev.filter((e) => e.mark && e.text);
+    if (ms.length) {
+      const sm = ms.slice(0, MAXEV), h7 = 50 + sm.length * 24 + (ms.length > MAXEV ? 24 : 0) + 8;
+      g += panel(y, h7) + T(PAD, y + 30, `Avisos da simulação${ms.length > MAXEV ? ` · primeiros ${MAXEV} de ${ms.length}` : ""}`, { size: 20, bold: 1, fill: "#fff" });
+      sm.forEach((m, j) => { const cy = y + 60 + j * 24; g += T(PAD, cy, `AV ${m.av.toFixed(1)}`, { size: 14, fill: "#7d8fb3" }) + T(PAD + 90, cy, cut(m.text.replace(/^↳\s*/, ""), 118), { size: 14, fill: "#c9d6f2" }); });
+      y += h7 + 16;
+    }
+  }
   // Energia (quem tem kit com Energia)
-  if (sim.energyOn) {
+  if (O.en && sim.energyOn) {
     const keys = Object.keys(sim.energyInit), h4 = 50 + keys.length * 28 + 6;
     g += panel(y, h4) + T(PAD, y + 30, "Energia · início → última ação", { size: 20, bold: 1, fill: "#fff" });
     keys.forEach((q, i) => {
@@ -124,16 +202,26 @@ function png(o, scale) {   // Promise<Blob>; falha (rejeita) onde não há canva
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(o.svg);
   });
 }
+const KEY = "hsrShareSecs";
+const loadSecs = () => { try { return { ...DEFSECS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch (e) { return { ...DEFSECS }; } };
 function open(view) {
-  const o = svg(view), old = document.getElementById("shareOv"); if (old) old.remove();
+  const old = document.getElementById("shareOv"); if (old) old.remove();
+  let O = loadSecs(), blob = null, seq = 0;
   const ov = document.createElement("div"); ov.id = "shareOv";
   ov.style.cssText = "position:fixed;inset:0;z-index:99;background:#000c;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:10px";
-  ov.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px"><button type="button" class="add" data-a="share">📤 Compartilhar</button><button type="button" class="add" data-a="save">⬇️ Baixar</button><button type="button" class="add" data-a="copy">📋 Copiar</button><button type="button" class="add" data-a="close">✕ Fechar</button></div><div id="shareMsg" style="color:#fff;font-size:13px;margin-bottom:6px;text-align:center">Gerando imagem…</div><img id="shareImg" alt="Ordem das ações" style="max-width:min(100%,720px);height:auto;border-radius:10px;background:#0b1220">`;
+  ov.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:8px"><button type="button" class="add" data-a="share">📤 Compartilhar</button><button type="button" class="add" data-a="save">⬇️ Baixar</button><button type="button" class="add" data-a="copy">📋 Copiar</button><button type="button" class="add" data-a="close">✕ Fechar</button></div>`
+    + `<div id="shareSecs" style="display:flex;gap:4px 12px;flex-wrap:wrap;justify-content:center;margin-bottom:8px;color:#fff;font-size:13px">${SECS.map(([k, t]) => `<label style="white-space:nowrap;cursor:pointer"><input type="checkbox" data-s="${k}"${O[k] ? " checked" : ""}> ${t}</label>`).join("")}</div>`
+    + `<div id="shareMsg" style="color:#fff;font-size:13px;margin-bottom:6px;text-align:center">Gerando imagem…</div><img id="shareImg" alt="Ordem das ações" style="max-width:min(100%,720px);height:auto;border-radius:10px;background:#0b1220">`;
   document.body.appendChild(ov);
-  const img = ov.querySelector("#shareImg"), msg = ov.querySelector("#shareMsg"); let blob = null;
-  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(o.svg);   // já mostra o SVG; troca pelo PNG quando ficar pronto
-  png(o, 2).then((b) => { blob = b; img.src = URL.createObjectURL(b); msg.textContent = "Pronto. Compartilhe, baixe, copie — ou segure a imagem para salvar."; }, () => { msg.textContent = "Não consegui gerar o PNG neste navegador. Segure a imagem para salvar ou tire um print."; });
+  const img = ov.querySelector("#shareImg"), msg = ov.querySelector("#shareMsg");
+  const draw = () => {   // refaz a imagem com as seções marcadas
+    const o = svg(view, O), me = ++seq; blob = null; msg.textContent = "Gerando imagem…";
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(o.svg);   // já mostra o SVG; troca pelo PNG quando ficar pronto
+    png(o, 2).then((b) => { if (me !== seq) return; blob = b; img.src = URL.createObjectURL(b); msg.textContent = "Pronto. Compartilhe, baixe, copie — ou segure a imagem para salvar."; }, () => { if (me === seq) msg.textContent = "Não consegui gerar o PNG neste navegador. Segure a imagem para salvar ou tire um print."; });
+  };
+  draw();
   const file = () => new File([blob], "ordem-das-acoes.png", { type: "image/png" });
+  ov.addEventListener("change", (e) => { const c = e.target.closest("input[data-s]"); if (!c) return; O = { ...O, [c.dataset.s]: c.checked ? 1 : 0 }; try { localStorage.setItem(KEY, JSON.stringify(O)); } catch (x) {} draw(); });
   ov.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-a]"); if (!b) { if (e.target === ov) ov.remove(); return; }
     const a = b.dataset.a, say = (t) => { msg.textContent = t; };
@@ -144,6 +232,6 @@ function open(view) {
     if (a === "copy") { (navigator.clipboard && window.ClipboardItem ? navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]) : Promise.reject()).then(() => say("✅ Imagem copiada: cole no Telegram."), () => say("Não deu para copiar aqui: use Baixar ou segure a imagem.")); }
   });
 }
-const api = { svg, setupRows, settings, png, open };
+const api = { svg, setupRows, settings, stats, actLabel, extras, png, open, SECS };
 if (node) module.exports = api; else root.HSRShare = api;
 })(typeof window !== "undefined" ? window : globalThis);

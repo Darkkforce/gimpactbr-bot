@@ -23,7 +23,7 @@ const base = (o = {}) => ({ units: [{ name: "TB", spd: 150, k: 0, i: 0, slot: 0,
 // muitas ações: só as 36 primeiras na ordem, avisando o total; a imagem cresce, mas não quebra
 {
   const inp = base({ base: 900, memoGone: {} }), v = view(inp), o = S.svg(v), total = v.sim.ev.filter((e) => !e.mark && !e.x).length;
-  assert(total > 36); parse(o.svg); assert(o.svg.includes(`primeiras 36 de ${total}`)); assert(o.h < 2200, "altura razoável: " + o.h);
+  assert(total > 36); parse(o.svg); assert(o.svg.includes(`primeiras 36 de ${total}`)); assert(o.h < 4200, "altura limitada pelos tetos de linhas: " + o.h);
 }
 // sem kits e sem Energia: cenário simples continua gerando
 {
@@ -33,5 +33,34 @@ const base = (o = {}) => ({ units: [{ name: "TB", spd: 150, k: 0, i: 0, slot: 0,
 {
   const inp = { units: [{ name: "A", spd: 100, k: 0, i: 0, slot: 0, S: 0 }, { name: "Inv", spd: 50, k: 3, i: 0, slot: 4, S: 0, own: 0, pc: 50, join: { a: 0, n: 2 } }], rules: [], base: 400, names: ["A"], labels: {}, ultList: {} }, v = view(inp, { rules: ["A (ação 1) → Inv · após o turno · 30"] }), txt = parse(S.svg(v).svg).documentElement.textContent;
   assert(txt.includes("50% da SPD de A") && txt.includes("entra após a ação 2 de A") && txt.includes("Regra: A (ação 1) → Inv"));
+}
+// seções: Resultado, Resumo, Curva de SP, Detalhes, Avisos e Energia — ligadas por padrão, cada uma pode ser desligada
+{
+  const res = { big: "5 ações garantidas com 150 SPD", ideal: "Run ideal (sem atraso): 6 ações garantidas", rows: [1, 2, 3, 4, 5, 6].map((n) => ({ label: `${n} ações`, value: `${60 + n * 14} SPD`, cur: n === 5 })) };
+  const v = view(base(), { res }), all = parse(S.svg(v).svg).documentElement.textContent, ALL = { res: 1, sum: 1, sp: 1, det: 1, ev: 1, en: 1 };
+  ["Resultado", "5 ações garantidas com 150 SPD", "Run ideal (sem atraso)", "74 SPD", "Resumo", "Unidade", "1ª ação (AV)", "SP: início 3", "Curva de SP", "Detalhes das ações", "Básico aprimorado", "Lemme! Help You!", "Charge", "buffs: ", "Avisos da simulação", "Mem: Lemme! Help You! em Archer", "Energia · início → última ação"].forEach((t) => assert(all.includes(t), "faltou: " + t));
+  const off = { res: 0, sum: 0, sp: 0, det: 0, ev: 0, en: 0 }, none = S.svg(v, off), nt = parse(none.svg).documentElement.textContent;
+  ["Resultado", "Resumo", "Curva de SP", "Detalhes das ações", "Avisos da simulação", "Energia ·"].forEach((t) => assert(!nt.includes(t), "deveria sumir: " + t));
+  ["Setup", "Linha do tempo", "Ordem das ações"].forEach((t) => assert(nt.includes(t), "sempre aparece: " + t)); assert(none.h < S.svg(v).h / 2, "desligar as seções encurta a imagem");
+  Object.keys(ALL).forEach((k) => { const t = parse(S.svg(v, { ...off, [k]: 1 }).svg).documentElement.textContent; assert.strictEqual(S.SECS.find((q) => q[0] === k)[1] && true, true); assert(t.length > nt.length, "seção " + k + " não acrescentou nada"); });
+  assert.strictEqual(S.svg(v).svg, S.svg(v, ALL).svg, "padrão = tudo ligado");
+  // sem resultado montado pela tela, a seção some sem quebrar
+  assert(!parse(S.svg(view(base())).svg).documentElement.textContent.includes("Resultado"));
+  // resumo: contagens batem com as ações simuladas
+  const st = S.stats(v), A = v.sim.ev.filter((e) => !e.mark && !e.x); assert.strictEqual(st.per.reduce((a, r) => a + r.n, 0), A.length); assert.strictEqual(st.per.find((r) => r.u.name === "Mem").n, A.filter((e) => e.who === "Mem").length);
+  assert(st.sp.min <= st.sp.start && st.sp.max >= st.sp.start && st.sp.max <= st.sp.lim); assert.strictEqual(st.groups.reduce((a, b) => a + b, 0), A.length);
+}
+// rótulos por extenso e extras por ação
+{
+  assert.strictEqual(S.actLabel({}, "B"), "Básico"); assert.strictEqual(S.actLabel({}, "S"), "Skill"); assert.strictEqual(S.actLabel({}, "S×2"), "Skill ×2"); assert.strictEqual(S.actLabel({}, "Ult"), "Ult");
+  assert.strictEqual(S.actLabel({ enh: true, enhName: "Básico aprimorado" }, "S★"), "Básico aprimorado"); assert.strictEqual(S.actLabel({ enh: true }, "S★"), "Skill aprimorada");
+  assert.strictEqual(S.actLabel({}, "S+Ult"), "Skill + Ult marcada"); assert.strictEqual(S.actLabel({}, "+Ult"), "Ult marcada"); assert.strictEqual(S.actLabel({ did: "Baddies! Trouble!" }, ""), "Baddies! Trouble!"); assert.strictEqual(S.actLabel({}, ""), "—");
+  assert.strictEqual(S.extras({ chg: 90, epic: 1, buffs: [{ n: "A", l: 2 }, { n: "B", l: 1 }, { n: "C", l: 3 }], tie: ["X"], short: true }), "Charge 90% · Epic 1 · buffs: A (2), B (1) +1 · empate de AV · sem SP para a Skill");
+}
+// tetos: detalhes (30) e avisos (24) não crescem sem limite
+{
+  const lab = {}; for (let k = 1; k <= 30; k++) { lab["0:" + k] = k % 3 ? "S" : "B"; lab["1:" + k] = "S"; }
+  const v = view(base({ base: 1200, memoGone: { 0: 3 }, labels: lab })), t = parse(S.svg(v).svg).documentElement.textContent, total = v.sim.ev.filter((e) => !e.mark && !e.x).length, marks = v.sim.ev.filter((e) => e.mark && e.text).length;
+  assert(total > 30 && t.includes(`Detalhes das ações · primeiras 30 de ${total}`)); assert(marks > 24, "o cenário precisa passar de 24 avisos (veio " + marks + ")"); assert(t.includes(`Avisos da simulação · primeiros 24 de ${marks}`));
 }
 console.log("ok — imagem do cenário: SVG válido, setup + memoespírito + linha do tempo + ordem + Energia, escape, limite de 36 ações");

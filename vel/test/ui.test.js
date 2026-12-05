@@ -107,9 +107,16 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
 
   // 5g) 📷 Imagem: o botão abre o painel com a imagem do cenário atual e fecha
   {
+    w.restore({ ...w.snap(), l: { "0:1": "S", "0:2": "B", "0:3": "B" } }); w.render();   // com rótulos há SP para a curva
     assert(w.LASTVIEW && w.LASTVIEW.sim && w.LASTVIEW.inp, "a tela deveria guardar a última simulação");
     assert(!$("shareOv")); $("shimg").click(); const ov = $("shareOv"); assert(ov, "painel da imagem não abriu");
     const im = ov.querySelector("img"); assert(im && im.src.startsWith("data:image/svg+xml"), "sem imagem no painel"); assert.strictEqual(ov.querySelectorAll("button[data-a]").length, 4);
+    // caixas de seção: refazem a imagem na hora e lembram a escolha
+    const cbs = [...ov.querySelectorAll("#shareSecs input")], svgTxt = () => decodeURIComponent(ov.querySelector("img").src.split(",")[1]);
+    assert.strictEqual(cbs.length, 6); assert(cbs.every((c) => c.checked), "padrão: tudo ligado");
+    ["Resultado", "garantida", "Resumo", "Curva de SP", "Detalhes das ações"].forEach((t) => assert(svgTxt().includes(t), "imagem sem: " + t));
+    const det = cbs.find((c) => c.dataset.s === "det"); det.checked = false; fire(det, "change"); assert(!svgTxt().includes("Detalhes das ações"), "desligar Detalhes não refez a imagem"); assert(svgTxt().includes("Resumo"));
+    det.checked = true; fire(det, "change"); assert(svgTxt().includes("Detalhes das ações"), "religar Detalhes não refez a imagem");   // (a escolha fica no localStorage; no jsdom file:// ele é bloqueado — conferido no Chromium)
     ov.querySelector('button[data-a="close"]').click(); assert(!$("shareOv"), "o painel não fechou");
   }
 
