@@ -125,7 +125,7 @@ body{padding-right:calc(var(--pw) + 18px)}
   <div class="hint" style="margin:6px 0 0">Para criar um avanço, atraso, turno extra ou SP numa ação, toque em <b>＋</b> ao lado dela (✎ edita, ✖ remove). Valores: eagle, ddd1–5, extra4, sp4 / sp-1, -20 (atraso), spd20x2, spd20b102x2 (SPD base 102).</div>
 </div>
 <div class="card" id="simCard"><div class="wrap" id="sim"></div></div>
-<div class="row"><button class="add" id="share" type="button">🔗 Copiar link</button><button class="add" id="shcode" type="button">📋 Copiar código</button></div>
+<div class="row"><button class="add" id="share" type="button">🔗 Copiar link</button><button class="add" id="shcode" type="button">📋 Copiar código</button><button class="add" id="shimg" type="button" title="Gera uma imagem com o setup, a linha do tempo e a ordem das ações para enviar no Telegram">📷 Imagem</button></div>
 <div class="row" style="margin-top:6px"><input id="imp" placeholder="Cole aqui um código ou link para importar" autocomplete="off" autocapitalize="off"><button class="add" id="impb" type="button">Importar</button></div>
 <div class="row" style="margin-top:6px"><select id="sv" style="flex:1"></select><button class="add" id="svl" type="button">Carregar</button><button class="add" id="svs" type="button">💾 Salvar</button><button class="add" id="svd" type="button">🗑</button></div>
 
@@ -201,7 +201,7 @@ function render() {
   const r = compute();
   if (r.err) {
     if (r.rules) { $("rulesCard").classList.remove("off"); rulesAuto = true; }
-    HSRApp.emit("render", null); $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>${r.rules ? `<div class="hint">Corrija na caixa “Avanços durante a luta”, acima.</div>` : ""}`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return;
+    window.LASTVIEW = null; HSRApp.emit("render", null); $("res").innerHTML = `<span class="err">❌ ${esc(r.err)}</span>${r.rules ? `<div class="hint">Corrija na caixa “Avanços durante a luta”, acima.</div>` : ""}`; $("sim").innerHTML = ""; $("warn").innerHTML = ""; return;
   }
   if (rulesAuto) { $("rulesCard").classList.add("off"); rulesAuto = false; }
   $("meRow").textContent = `${focusName()} — ${r.spd} SPD`;
@@ -252,7 +252,7 @@ function render() {
     const ctl = e.k < 2 ? `${e.x ? "" : `<button class="pl" type="button" data-s="${e.k === 0 ? 0 : e.i + 1}" data-n="${e.n}" title="adicionar um avanço nesta ação">＋</button>`}<button class="lb${lab ? " on" : ""}" type="button" data-k="${key}" title="Toque para alternar: Básico → Skill${/\d/.test(lab) || (window.HSRKits && HSRKits.cycle(e.k === 0 ? 0 : e.i + 1)) ? " → Skill repetida" : ""}">${shown}</button>${sim.hasUlt ? `<button class="lb ub${HSRKits.ultCount(key) ? " on" : ""}" type="button" data-k="${key}" title="Ults fora do turno: marcar quem usa Ult nesta ação e quando">⚡${HSRKits.ultCount(key) || ""}</button>` : ""}` : "";
     lastPh = null; curKey = e.k < 2 ? lk(e) : ""; h += `<tr class="${e.k === 0 ? "me" : e.k === 2 ? "en" : e.k === 3 ? "sm" : "a" + e.i}"><td>${e.av.toFixed(1)}${r.isAS && e.k < 2 ? ` <span class="pt">${Math.max(0, Math.round(2000 - e.av))} pts</span>` : ""}</td><td>${e.k === 2 ? "👾 " : e.k === 3 ? "🔹 " : ""}${esc(e.who)}</td><td><div class="act"><span class="an">${e.n}ª${e.x ? ` · extra ${e.x}` : ""}${e.tie ? ` <span class="pt" title="Empate de AV com ${esc(e.tie.join(", "))}: quem age primeiro foi decidido pela regra de empate acima">⚖ empate</span>` : ""}</span>${chips}${ctl ? `<span class="ctl">${ctl}</span>` : ""}</div></td></tr>`;
   });
-  const acts = ev.filter((e) => !e.mark), lbl = (e) => { const lab = LBL[lk(e)] || "", mm = /^S(\d)$/.exec(lab); return e.enh ? "S★" : lab === "B" ? "B" : lab === "S" ? "S" : mm ? "S×" + mm[1] : lab === "U" ? "Ult" : ""; };
+  const acts = ev.filter((e) => !e.mark), lbl = (e) => { const lab = e.k < 2 ? LBL[lk(e)] || "" : "", mm = /^S(\d)$/.exec(lab); return e.enh ? "S★" : lab === "B" ? "B" : lab === "S" ? "S" : mm ? "S×" + mm[1] : lab === "U" ? "Ult" : ""; };
   const ordHtml = `<div class="hint">Ordem das ações${acts.length > 30 ? " · primeiras 30" : ""}</div><div class="ord">` + acts.slice(0, 30).map((e, j) => { const u = U.find((x) => x.k === e.k && x.i === e.i) || e, ul = e.k < 2 && window.HSRKits ? HSRKits.ultCount(lk(e)) : 0, t = lbl(e) + (ul ? "⚡" : ""); return `<span class="oc" style="--c:${uc(u)}" title="${esc(e.who)} · ${e.n}ª ação${e.x ? " (turno extra)" : ""} · AV ${e.av.toFixed(1)}"><b>${j + 1}</b> ${esc(e.who)}${t ? ` <em>${t}</em>` : ""}<small>${e.av.toFixed(1)}${e.x ? " · extra" : ""}</small></span>`; }).join("") + `</div>`;
   const enHtml = sim.energyOn ? `<div class="hint" style="margin-top:6px">🔋 Energia · início → última ação do personagem</div>` + Object.keys(sim.energyInit).map((q) => {
     const u = U.find((x) => x.slot === +q); if (!u) return "";
@@ -260,6 +260,8 @@ function render() {
     const j = rows.findIndex((e) => e.en >= e.enMax), rd = I.cur >= I.max ? "⚡ pronta desde o início" : j >= 0 ? `⚡ pronta após a ${rows[j].n}ª ação (AV ${rows[j].av.toFixed(1)})` : "não enche no período";
     return `<div class="enr"><span class="nm" style="color:${uc(u)}">${esc(u.name)}</span><div class="eb" title="início ${I.cur} · fim ${last} / ${I.max}"><i class="f" style="width:${p(last)}%;background:${uc(u)}"></i><i class="t" style="left:${p(I.cur)}%"></i></div><span class="et">${I.cur} → ${last}/${I.max}</span><span class="rd">${rd}</span></div>`;
   }).join("") : "";
+  const ruleTxt = [...$("rules").querySelectorAll(".rl")].map((d) => { const t = (c) => { const e = d.querySelector(c); return e ? (e.tagName === "SELECT" ? (e.selectedOptions[0] || {}).textContent || "" : e.value.trim()) : ""; }, v = t(".v"), n = t(".n"); return v ? `${t(".q")}${n ? " (ação " + n + ")" : ""} → ${t(".t")} · ${t(".w")} · ${v}`.replace(/[\u{1F300}-\u{1FAFF}\uFE0F]/gu, "").replace(/\s+/g, " ") : ""; });
+  window.LASTVIEW = { focus: focusName(), spd: r.spd, label: r.M.label, cycle: cicloTxt, base: r.base, first: r.M.first, isAS: r.isAS, fw: r.fw, S: r.S, sim, inp, color: uc, labelOf: (e) => lbl(e) + (e.k < 2 && window.HSRKits && HSRKits.ultCount(lk(e)) ? "+Ult" : ""), rules: ruleTxt };   // dados para a imagem (share.js)
   $("sim").innerHTML = ordHtml + enHtml + h + `</table>` + tlHtml + ((inp.rules || []).some((r) => (r.spd || []).some((m) => m.b == null)) ? `<div class="warn">ℹ️ Regra de SPD% sem SPD base (ex.: spd20x2): o % incide sobre a SPD que você digitou, e no jogo ele incide na SPD <b>base</b>. Para isso, informe a base na regra: <b>spd20b102x2</b> (102 = SPD base do personagem).</div>` : "") + (sim.truncated ? `<div class="warn">⚠️ A simulação parou no limite de segurança (250 ações) e ainda havia ações dentro do AV pedido: a tabela está incompleta. Reduza o AV/ciclos ou desligue as ações extras.</div>` : "") + (ev.some((e) => e.tie) ? `<div class="hint" style="margin-top:4px">⚖ Empate de AV: duas unidades no mesmo AV. Quem agiu primeiro vem da regra “Empate de AV” no topo — troque para “Inimigos primeiro” para ver o pior caso.</div>` : "") + (ign ? `<div class="hint" style="margin-top:4px">⚠️ ${ign} regra(s) ignorada(s): a unidade não tem SPD preenchido.</div>` : "") + (sim.usesSP ? `<div class="hint" style="margin-top:4px">SP: começa em ${sim.spStart} (máx. ${sim.spMax})${sim.kitNames.length ? ` · kits: ${sim.kitNames.join(", ")}` : ""}. Botão ao lado da ação: Básico +1 · Skill −1 (os kits mudam esses valores); Ults pelo ⚡. Em regras: sp4 / sp-1 dão ou gastam SP. ⚠ = skill sem SP.${sim.hasGem ? " 💎 = Gem Energy da Rin." : ""}</div>` : "") + (sim.spdInfo.length ? `<div class="hint" style="margin-top:4px">🚀 Buffs de SPD: ${esc(sim.spdInfo.join(" · "))}</div><div class="hint" style="margin-top:4px">🏃 SPD em batalha (início): ${esc(sim.spdStart.map((u) => `${u.name} ${Math.round(u.spd * 100) / 100}`).join(" · "))}</div>` : "") + (r.isAS ? `<div class="hint" style="margin-top:4px">Contagem de 2000 AV por nó · pts = 2000 − AV.</div>` : "");
   HSRApp.emit("render", { r, inp, sim });
 }
@@ -347,6 +349,7 @@ const b64 = () => btoa(unescape(encodeURIComponent(JSON.stringify(snap()))));
 const parseCode = (s) => { s = s.trim(); const m = s.match(/[?&]x=([^&\s]+)/); if (m) s = decodeURIComponent(m[1]); return JSON.parse(decodeURIComponent(escape(atob(s.replace(/^HSR1-/, ""))))); };
 const copyTxt = (txt, btn, ok, idle) => { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { btn.textContent = ok; setTimeout(() => { btn.textContent = idle; }, 2000); }).catch(() => { $("imp").value = txt; $("imp").focus(); $("imp").select(); btn.textContent = "Copie do campo abaixo"; setTimeout(() => { btn.textContent = idle; }, 3000); }); };
 $("share").onclick = () => copyTxt(location.origin + location.pathname + "?x=" + encodeURIComponent(b64()), $("share"), "✅ Link copiado", "🔗 Copiar link");
+$("shimg").onclick = () => { const b = $("shimg"); if (!window.LASTVIEW) { b.textContent = "⚠ Nada para exibir"; setTimeout(() => { b.textContent = "📷 Imagem"; }, 2500); return; } HSRShare.open({ ...window.LASTVIEW, stamp: new Date().toLocaleDateString("pt-BR") }); };
 $("shcode").onclick = () => copyTxt("HSR1-" + b64(), $("shcode"), "✅ Código copiado", "📋 Copiar código");
 $("impb").onclick = () => { try { restore(parseCode($("imp").value)); $("imp").value = ""; syncMode(); render(); $("impb").textContent = "✅ Importado"; } catch (e) { $("impb").textContent = "❌ Código inválido"; } setTimeout(() => { $("impb").textContent = "Importar"; }, 2000); };
 
@@ -467,6 +470,7 @@ render();
 <script src="kits.js"></script>
 <script src="need.js"></script>
 <script src="viz.js"></script>
+<script src="share.js"></script>
 <script src="rin.js"></script>
 <script src="../extras.js"></script>
 </body>

@@ -105,6 +105,14 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     w.restore(before); w.render();
   }
 
+  // 5g) 📷 Imagem: o botão abre o painel com a imagem do cenário atual e fecha
+  {
+    assert(w.LASTVIEW && w.LASTVIEW.sim && w.LASTVIEW.inp, "a tela deveria guardar a última simulação");
+    assert(!$("shareOv")); $("shimg").click(); const ov = $("shareOv"); assert(ov, "painel da imagem não abriu");
+    const im = ov.querySelector("img"); assert(im && im.src.startsWith("data:image/svg+xml"), "sem imagem no painel"); assert.strictEqual(ov.querySelectorAll("button[data-a]").length, 4);
+    ov.querySelector('button[data-a="close"]').click(); assert(!$("shareOv"), "o painel não fechou");
+  }
+
   // 6) salvar/compartilhar: snapshot e restore ida e volta
   const snap = w.snap(); assert(snap.k && snap.n === "Foco", "snap não guardou os kits/nome");
   w.restore(JSON.parse(JSON.stringify(snap))); assert.strictEqual($("nome").value, "Foco");
