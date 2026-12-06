@@ -27,6 +27,7 @@ function resolve(id, eid, tech, spdMode, kits) {
   const k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0, tech: !!tech, B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
   if (d.turnStart) k.turnStart = d.turnStart;
   if (d.startAdv) k.startAdv = d.startAdv;
+  if (d.path) k.path = d.path;   // Caminho do personagem: decide quais Light Cones ele pode usar (LC)
   if (tech && d.techDelay) k.techDelay = d.techDelay;   // atraso dos inimigos: só com a Técnica marcada
   if (d.buffs) k.buffs = d.buffs.map((b) => ({ ...b }));
   if (d.energy) k.energy = { ...d.energy, start: (d.energy.start || 0) + (tech ? d.energy.tech || 0 : 0) };   // Energia inicial já com a Técnica
@@ -45,7 +46,7 @@ function resolve(id, eid, tech, spdMode, kits) {
 // ── validação do catálogo ──────────────────────────────────────────────────────────────────────
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
-const GENERIC = new Set(["name", "aliases", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
+const GENERIC = new Set(["name", "aliases", "path", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
 const ACTION = { B: new Set(["sp", "atk", "tg"]), S: new Set(["sp", "atk", "tg", "multi", "e1", "enh", "adv"]), U: new Set(["sp", "atk", "tg", "ch", "extra"]) }, TG = new Set(["st", "blast", "aoe"]);
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
@@ -74,8 +75,9 @@ function validate(kits) {
     if (d.energy !== undefined) {   // Energia: { max (custo da Ult), B, S, U (energia ganha por ação), tech? (Técnica), start? (ao iniciar a batalha) } — ainda não usada pelo motor
       if (!isObj(d.energy)) bad(id, "energy precisa ser objeto { max, B, S, U }");
       else {
-        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
-        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint"]);
+        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
+        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor"]);
+        if (d.energy.cap !== undefined && num(d.energy.cap) && d.energy.cap < d.energy.max) bad(id, "energy.cap precisa ser ≥ energy.max"); if (d.energy.floor !== undefined && num(d.energy.floor) && !(d.energy.floor >= 0 && d.energy.floor <= 1)) bad(id, "energy.floor precisa estar entre 0 e 1");
         if (!(num(d.energy.max) && d.energy.max > 0)) bad(id, "energy.max precisa ser número > 0");
       }
     }
@@ -91,6 +93,17 @@ function validate(kits) {
         if (!(num(b.turns) && b.turns > 0)) bad(id, `${w}.turns precisa ser número > 0`);
         if (!["start", "end"].includes(b.tick)) bad(id, `${w}.tick precisa ser "start" ou "end"`); });
     }
+    if (d.path !== undefined && !PATHS.includes(d.path)) bad(id, `path "${d.path}" desconhecido (use ${PATHS.join(", ")})`);
+    const numObj = (key, fields, pos) => {   // mecânica com objeto de números: todos obrigatórios, os de `pos` > 0, desconhecidos avisam
+      const o = d[key]; if (o === undefined) return;
+      if (!isObj(o)) { bad(id, `${key} precisa ser objeto`); return; }
+      Object.keys(o).forEach((f) => { if (f !== "name" && !fields.includes(f)) warn(id, `campo desconhecido em ${key}: "${f}"`); });
+      fields.forEach((f) => { if (!num(o[f])) bad(id, `${key}.${f} precisa ser número (veio ${JSON.stringify(o[f])})`); else if (pos.includes(f) && !(o[f] > 0)) bad(id, `${key}.${f} precisa ser > 0`); });
+    };
+    numObj("dream", ["max", "start", "skill", "debuff", "turnStart", "quad", "techStacks", "afterUlt"], ["max"]);
+    numObj("zone", ["spd", "cap", "regen", "bounces", "hits", "delay", "hp"], ["spd", "cap"]);
+    if (d.zone && (typeof d.zone.name !== "string" || !d.zone.name.trim())) bad(id, "zone precisa de name");
+    if (d.zone && !d.energy) bad(id, "zone precisa de energy (a Zona usa Energia: regen, cap e floor)");
     if (d.memo) {   // memoespírito com Charge: { name, spd, per, … }; spd e per > 0, o resto número
       const MF = ["spd", "per", "summon", "first", "skill", "ult", "baddies", "joint", "en", "reset", "epic", "enhEn", "adv", "back", "bounces"];
       if (!isObj(d.memo) || typeof d.memo.name !== "string" || !d.memo.name.trim()) bad(id, "memo precisa de { name, spd, per, … }");
@@ -119,6 +132,10 @@ function validate(kits) {
   return { errors, warnings };
 }
 
-const api = { KITS, resolve, matchKit, validate, words };
+// Caminhos (paths) e Light Cones modelados: só o DDD (Harmony) muda a Ult de quem o usa; o Eagle é conjunto de relíquias (qualquer personagem).
+const PATHS = ["Destruction", "Hunt", "Erudition", "Harmony", "Nihility", "Preservation", "Abundance", "Remembrance", "Elation"];
+const LC = { ddd: { name: "Dance! Dance! Dance!", path: "Harmony" } };
+const lcOk = (kit, lc) => !kit || !kit.path || !LC[lc] || kit.path === LC[lc].path;   // o personagem pode equipar este Light Cone? (sem path no kit: não dá para saber, então sim)
+const api = { KITS, resolve, matchKit, validate, words, PATHS, LC, lcOk };
 if (node) module.exports = api; else root.HSRKitsCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

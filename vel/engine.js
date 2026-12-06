@@ -11,6 +11,8 @@
 //     mecânicas (mechanics.js) declaram unidades por `units(kit, slot)` e as chamam/removem por X.summon(u) / X.dismiss(u); `act(inst, X)` decide o que a unidade faz no turno dela
 //     inp.memoTarget?: { <slot do dono>: slot do aliado que o Apoio do memoespírito avança }   inp.memoGone?: { <slot do dono>: nº da ação do memoespírito depois da qual ele é derrotado }
 //     kit.startAdv (% de avanço do dono no início da luta) · kit.techDelay (% de atraso dos inimigos com a Técnica)
+//     inp.debuff?: { <slot do aliado>: "BSU" }  ações do aliado que aplicam debuff (alimentam o Slashed Dream do Acheron) · inp.zoneHits?: { <slot>: golpes sofridos por ação inimiga na Zona do Mortenax Blade }
+//     kit.energy.cap (Energia que pode passar do máximo e fica guardada) · kit.energy.floor (fração mínima da Energia no início)
 //          stop?: (e) => bool — chamada a cada ação (e = linha do evento já registrada); true encerra a simulação ali (usado pelo solver para parar quando a condição já se decidiu)
 (function (root) {
 const MECH = typeof module !== "undefined" ? require("./mechanics.js") : root.HSRMech;
@@ -60,11 +62,11 @@ function simulate(inp, opt) {
   insts.forEach((i) => { if (!i.m.units) return; i.units = {}; i.m.units(i.kit, i.slot).forEach((d) => { const u = { name: d.name, spd: d.spd, k: 3, i: d.i, slot: d.slot, S: 0, own: -1, dormant: true, inst: i, id: d.id }; U.push(u); i.units[d.id] = u; }); });
   // Energia (só com inp.energy): cada kit com kit.energy tem { cur, max, err }. B/S dão energia ao agir, a Ult gasta `max` e devolve energia.U; passar do máximo se perde.
   const EN = inp.energy, ENG = {};
-  if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cur: 0, err: Number(cf.err) || 0 }; ENG[q].cur = ENG[q].init = Math.min(en.max, Math.max(0, (en.max * (EN.startPct == null ? 50 : Number(EN.startPct) || 0)) / 100 + (en.start || 0) + (Number(cf.start) || 0))); } });   // começa com startPct% (padrão 50) da Energia máxima + o que o kit dá (en.start) + o extra da tela
+  if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cap: Math.max(en.max, en.cap || 0), cur: 0, err: Number(cf.err) || 0 }; ENG[q].cur = ENG[q].init = Math.max(Math.min(en.max, Math.max(0, (en.max * (EN.startPct == null ? 50 : Number(EN.startPct) || 0)) / 100 + (en.start || 0) + (Number(cf.start) || 0))), (en.floor || 0) * en.max); } });   // cap: Energia que pode passar do máximo (fica guardada; a Ult gasta só `max`) · floor: fração mínima da Energia no início da luta   // começa com startPct% (padrão 50) da Energia máxima + o que o kit dá (en.start) + o extra da tela
   let curT = 0, phase, curX = null;   // phase: etapa da ação em curso ("Antes do turno", "Início do turno", "Antes dos gastos de SP", "Ação", "Fim das ações", "Fim do turno"): vai em cada aviso para a tela agrupar   // AV da ação em curso: avisos que nascem fora de uma ação (Ult disponível) são marcados nele
-  const gainEn = (slot, base) => {   // devolve a Energia ganha (já com ERR); avisa quando a Ult passa a estar disponível
+  const gainEn = (slot, base, raw) => {   // devolve a Energia ganha (já com ERR; raw = regen fixo, sem ERR); avisa quando a Ult passa a estar disponível
     const t = ENG[slot]; if (!t || !(base > 0)) return 0;
-    const g = base * (1 + t.err / 100), was = t.cur; t.cur = Math.min(t.max, t.cur + g);
+    const g = raw ? base : base * (1 + t.err / 100), was = t.cur; t.cur = Math.min(t.cap, t.cur + g);
     if (was < t.max && t.cur >= t.max) note({ av: curT }, `↳ ${t.kit.name}: Ult disponível (Energia ${t.max}/${t.max})`).rdy = Number(slot);   // rdy: quem ficou com a Ult pronta (a tela oferece "marcar Ult aqui")
     if (curX) runAll("energyGain", { ...curX, src: Number(slot), g, eff: t.cur - was });   // energyGain: Energia ganha por qualquer aliado. g = com ERR; eff = o que de fato entrou (o excesso acima do máximo se perde). Charge do Mem: 1% a cada 10 de eff
     return g;
@@ -123,7 +125,7 @@ function simulate(inp, opt) {
   // Contexto que as mecânicas recebem (ação de um personagem ou de uma unidade com act). f = campos próprios da ação (L, n, kit, d…)
   const mkX = (a, e, f) => {
     const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex, sink) => attack(s, tg, ex || 0, 1, X, sink), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s],
-      inp, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
+      inp, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
     return Object.assign(X, f);
   };
   // Turno de uma unidade com mecânica própria (Mem): m.act(inst, X) decide o que ela faz. Não gasta SP nem usa rótulos.
@@ -149,6 +151,7 @@ function simulate(inp, opt) {
     phase = "Antes do turno"; ultNow("(antes do turno)", (q) => q.at === -1);
     phase = "Início do turno"; if (!xj) bTick(a, e.av, "start");
     if (kit && kit.turnStart && !xj) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
+    if (!xj) runOwn("turnStart", a.slot, X);   // turnStart: efeito próprio do personagem no início do turno (E2 do Acheron: +1 ponto)
     phase = "Antes dos gastos de SP"; ultNow("(antes dos gastos do turno)", (q) => q.at === 0);
     phase = "Ação";
     let eNote = null, eSum = 0;   // Energia da própria ação: uma linha só (Skill ×N soma os usos)
@@ -161,6 +164,7 @@ function simulate(inp, opt) {
       gain(d.sp != null ? d.sp : 1); ownEn(X.enh && X.enhName ? X.enhName : "Básico", X.enB != null ? X.enB : kit.energy && kit.energy.B); hit(X.tg || d.tg);
     }
     else if (L === "U") { castUlt(a.slot, X); hit(d.tg); }
+    else if (L === "S" && runOwn("skillBlock", a.slot, X)) { e.short = true; }   // skillBlock: a mecânica diz que a Skill não pode ser usada agora (Mortenax Blade fora da Zona): a ação não acontece
     else if (L === "S") {
       let done = runOwn("skill", a.slot, X);   // mecânica própria pode tratar a Skill sozinha (Rin: aprimorada por Gem)
       if (!done && d.enh && sp.cur >= d.enh.min) { X.enh = true; const take = Math.max(0, sp.cur - d.enh.to); if (take) sp.cur = d.enh.to; done = true; }   // Skill aprimorada por SP
@@ -279,7 +283,8 @@ function simulate(inp, opt) {
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next, tied = tiedWith(U, a); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } if (a.inst) unitAct(a, e0); else spStep(a, e0); phase = "Fim do turno"; afterBuffs(a, T);
+    const T = a.next, tied = tiedWith(U, a); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } if (a.inst) unitAct(a, e0); else spStep(a, e0); if (a.k === 2 && hooks("enemyAct").length) { const XE = mkX(a, e0, {}); curX = XE; curA = null; phase = "Ação"; runAll("enemyAct", XE); }   // enemyAct: ação de inimigo (golpes sofridos pelo Mortenax Blade na Zona)
+    phase = "Fim do turno"; afterBuffs(a, T);
     if (!a.dormant) a.next = T + 10000 / a.spd;   // dormente = saiu da luta nesta ação (derrotado): continua fora da fila
     if (a.mods.length) { const gone = tickMods(a); if (gone.length) { gone.forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); chg(a, T); } }
     bTick(a, T, "end");
@@ -297,7 +302,7 @@ function simulate(inp, opt) {
   }
   // truncated: a simulação parou nos limites de segurança (250 ações / 3000 passos) com ações ainda dentro do AV pedido — o resultado está incompleto
   const truncated = (nAct >= MAXACT || guard >= MAXLOOP) && U.some((u) => u.next <= base + 1e-9);
-  return { ev, ults: ultLog, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw || Object.keys(ENG).length > 0, ultCasters: Object.keys(ENG).length ? Object.keys(ENG).map((q) => ({ slot: +q, name: KS[q].name, max: ENG[q].max })) : uw ? [{ slot: uw.slot, name: uw.kit.name }] : [], energyOn: Object.keys(ENG).length > 0, energyInit: Object.fromEntries(Object.keys(ENG).map((q) => [q, { cur: r2(ENG[q].init), max: ENG[q].max }])), spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
+  return { ev, ults: ultLog, units: U, ign, truncated, usesSP, sp: sp.cur, spStart, spMax: sp.max, kitNames: kl.map((k) => k.name), hasUlt: !!uw || Object.keys(ENG).length > 0 || insts.some((i) => i.m.hasUlt), ultCasters: Object.keys(ENG).length ? Object.keys(ENG).map((q) => ({ slot: +q, name: KS[q].name, max: ENG[q].max })) : uw ? [{ slot: uw.slot, name: uw.kit.name }] : [], energyOn: Object.keys(ENG).length > 0, energyInit: Object.fromEntries(Object.keys(ENG).map((q) => [q, { cur: r2(ENG[q].init), max: ENG[q].max }])), spdInfo, spdStart, hasGem: insts.some((i) => i.m.key === "gem") };
 }
 
 // A condição como função da SPD: ok(v) simula com a unidade `slot` valendo v e diz se a condição vale.

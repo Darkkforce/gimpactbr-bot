@@ -27,12 +27,16 @@
 //   expose(inst, X)       campos extras para mostrar no evento do dono (ex.: 💎)
 //   basic(inst, X)        o dono vai usar o Básico: pode aprimorá-lo (X.enh = true; X.enhName, X.enB = Energia, X.tg = alvos); devolve true se aprimorou
 //   energyGain(inst, X)   qualquer aliado com Energia no modelo ganhou Energia. X.src = slot de quem ganhou, X.g = quanto (já com ERR), X.eff = quanto de fato entrou (0 com a Energia cheia)
+//   turnStart(inst, X)    início do turno do dono (antes dos gastos de SP): efeito próprio (E2 do Acheron)
+//   skillBlock(inst, X)   true = o dono não pode usar a Skill agora (Mortenax Blade fora da Zona): a ação não acontece (e.short; escreva o motivo em X.e.blocked)
+//   enemyAct(inst, X)     um inimigo agiu (X.a = o inimigo): golpes sofridos (Charge do Mortenax Blade)
+//   hasUlt: true          a mecânica traz Ult que não usa Energia (pontos): a tela oferece “marcar Ult”
 //   act(inst, X)          turno de uma unidade declarada por `units` (X.a = a unidade): o que ela faz quando age. Sem rótulo, sem SP.
 //
 // CONTEXTO X (ações): { a (quem agiu), e (evento), L (rótulo B/S/U), n, kit (kit de quem agiu), d (kit[L]), sp, gain(n), note(e, texto), enh, when, j }
 //   X.attack(slot, tg) registra um ataque de aliado (dispara allyAttack e a energia por alvo da Tribbie); X.allyEnergy(slot, tg) só a energia; X.energyOf(slot) · X.kitOf(slot)
 //   Invocação no meio da luta: X.summon(u[, { adv }]) põe a unidade dormente em campo (age em 10000/SPD de AV; adv = % de avanço já na entrada) · X.dismiss(u) tira (derrotada; perde os buffs)
-//   X.advance(u, pct) avança a unidade quando a ação em curso termina · X.unit(slot) · X.buff("support", dono) aplica os kit.buffs com esse gatilho · X.inp = a entrada do motor
+//   X.delay(u, pct) atrasa a unidade agora · X.addEnergy(slot, qtd[, true]) (true = regen fixo, sem ERR) · X.advance(u, pct) avança a unidade quando a ação em curso termina · X.unit(slot) · X.buff("support", dono) aplica os kit.buffs com esse gatilho · X.inp = a entrada do motor
 //   sp.cur lê/escreve o SP (dispara spChange); sp.silent(v) escreve sem disparar; sp.max é o limite.
 (function (root) {
 const list = [];
@@ -196,6 +200,84 @@ register({
   },
   expose: (i, X) => { X.e.chg = i.on ? r1(i.charge) : undefined; X.e.epic = i.epic; },
 });
+
+// ── Slashed Dream (Acheron): a Ult não usa Energia, usa PONTOS ──────────────────────────────────
+// kit.dream = { max (pontos para a Ult), start (pontos no início da luta, traço), skill (pontos da Skill), debuff (pontos por ação de aliado que aplica debuff), turnStart (E2), quad (máx. de pilhas de Quadrivalent Ascendance), techStacks (pilhas iniciais com a Técnica), afterUlt (pontos que cada pilha dá depois da Ult) }
+// Pontos acima do máximo viram pilhas de Quadrivalent (até `quad`); depois de cada Ult gasta-se 1 pilha para ganhar `afterUlt` ponto. Aliados que aplicam debuff: inp.debuff = { slot: "BSU" } (ações do aliado que debuffam).
+const isAllyAttacker = (s) => (s >= 0 && s <= 3) || (s >= 20 && s <= 23);   // aliados e memoespíritos
+register({
+  key: "dream",
+  hasUlt: true,
+  resolve: (d, { tech }) => ({ ...d.dream, techStacks: tech ? d.dream.techStacks || 0 : 0 }),
+  create: (kit) => ({ pts: kit.dream.start, quad: Math.min(kit.dream.quad, kit.dream.techStacks || 0), ready: kit.dream.start >= kit.dream.max }),
+  skillUse: (i, X) => { if (X.a.slot === i.slot) dreamGain(i, X, i.kit.dream.skill, "Skill"); },
+  turnStart: (i, X) => { if (i.kit.dream.turnStart) dreamGain(i, X, i.kit.dream.turnStart, "início do turno (E2)"); },
+  afterAction: (i, X) => {   // ação de aliado (Básico/Skill) que aplica debuff: +1 ponto, uma vez por uso
+    const t = X.a; if (!t || t.k > 1 || t.slot === i.slot || !(X.L === "B" || X.L === "S") || X.e.short) return;
+    if (String((X.inp.debuff || {})[t.slot] || "").includes(X.L)) dreamGain(i, X, i.kit.dream.debuff, `${t.name} aplicou debuff`);
+  },
+  anyUlt: (i, X) => { if (X.caster !== i.slot && String((X.inp.debuff || {})[X.caster] || "").includes("U")) dreamGain(i, X, i.kit.dream.debuff, `${(X.unit(X.caster) || {}).name || "aliado"} aplicou debuff na Ult`); },
+  ult: (i, X) => {
+    const M = i.kit.dream, before = i.pts;
+    if (before < M.max) { X.e.ushort = true; X.note(X.e, `⚠ ${i.kit.name}: Ult sem Slashed Dream suficiente (${before}/${M.max})`); }
+    i.pts = Math.max(0, i.pts - M.max); i.ready = false; X.note(X.e, `↳ ${i.kit.name}: Ult${X.when ? " " + X.when : ""} · Slashed Dream ${before} → ${i.pts}`);
+    if (i.quad > 0 && M.afterUlt) { i.quad--; dreamGain(i, X, M.afterUlt, "Quadrivalent Ascendance"); }
+  },
+  expose: (i, X) => { X.e.tag = `Slashed Dream ${i.pts}/${i.kit.dream.max}${i.quad ? ` · Quadrivalent ${i.quad}` : ""}`; },
+});
+function dreamGain(i, X, n, why) {
+  const M = i.kit.dream; if (!(n > 0)) return;
+  i.pts += n; if (i.pts > M.max) { i.quad = Math.min(M.quad, i.quad + (i.pts - M.max)); i.pts = M.max; }   // o excesso vira pilha de Quadrivalent
+  if (!i.ready && i.pts >= M.max) { i.ready = true; X.note(X.e, `↳ ${i.kit.name}: Ult disponível (Slashed Dream ${M.max}/${M.max}) · ${why}`).rdy = i.slot; }
+}
+
+// ── Zona e Infinite Fury (Mortenax Blade) ─────────────────────────────────────────────────────────
+// kit.zone = { name (da contagem), spd (da contagem), cap (Charge para a Skill extra), regen (Energia que a Charge devolve), bounces (golpes aleatórios da Skill), hits (golpes sofridos por ação inimiga na Zona), delay (E1: atraso da contagem depois da Skill extra, %), hp (E6: Charge por Skill/Ult, que gastam HP) }
+// A Ult cria a Zona e uma CONTAGEM na fila de AV (unidade dormente, SPD fixa); no turno dela a Zona acaba. Na Zona: Básico aprimorado, Skill liberada (sem SP) e a Ult vira Tenax Per Ignem.
+// Charge: +1 por ataque de aliado (e dele) e por golpe sofrido; com `cap` gasta tudo, devolve Energia e usa a Skill uma vez extra (Follow-Up). A Energia vai até kit.energy.cap; no fim da Zona volta a pelo menos kit.energy.floor.
+register({
+  key: "zone",
+  create: () => ({ on: false, charge: 0 }),
+  units: (kit, slot) => [{ id: "cd", name: kit.zone.name, spd: kit.zone.spd, i: 10 + slot, slot: 20 + slot }],
+  skillBlock: (i, X) => {
+    if (i.on) return false;
+    X.e.blocked = `Skill só com ${i.kit.zone.name}`; X.note(X.e, `⚠ ${i.kit.name}: Skill indisponível fora do ${i.kit.zone.name} — a ação não acontece (use a Ult para criar a Zona)`); return true;
+  },
+  basic: (i, X) => { if (!i.on) return false; X.enh = true; X.enhName = "Básico aprimorado"; return true; },
+  ult: (i, X) => {
+    const M = i.kit.zone, cd = i.units.cd;
+    if (!i.on) {   // Fornax Ex Corpore: cria a Zona e a contagem
+      X.summon(cd); i.on = true; i.charge = 0;
+      X.note(X.e, `↳ ${i.kit.name}: Zona ativa · contagem do ${M.name} (SPD ${M.spd}) age em ${cd.next.toFixed(1)} AV`);
+    } else { X.note(X.e, `↳ ${i.kit.name}: Tenax Per Ignem (Ult na Zona)`); X.attack(i.slot, "aoe"); }   // Ult dentro do Infinite Fury
+    if (M.hp) zoneCharge(i, X, M.hp, "HP gasto (E6)");
+  },
+  allyAttack: (i, X) => { if (i.on && isAllyAttacker(X.attacker)) zoneCharge(i, X, 1, "ataque de aliado"); },
+  enemyAct: (i, X) => {
+    if (!i.on) return;
+    const v = (X.inp.zoneHits || {})[i.slot], n = v === undefined || v === "" ? i.kit.zone.hits : Number(v);
+    zoneCharge(i, X, n, "golpes sofridos");
+  },
+  act: (i, X) => {   // turno da contagem: a Zona acaba
+    const M = i.kit.zone, en = i.kit.energy || {}, floor = (en.floor || 0) * en.max, cur = X.energyOf(i.slot);
+    X.dismiss(X.a); i.on = false; i.charge = 0; X.e.did = `Fim do ${M.name}`;
+    X.note(X.e, `↳ ${i.kit.name}: a contagem acabou · Zona e ${M.name} encerrados`);
+    if (cur !== undefined && cur < floor - 1e-9) { X.addEnergy(i.slot, floor - cur, true); X.note(X.e, `↳ ${i.kit.name}: Energia regenerada até ${Math.round((en.floor || 0) * 100)}% (${r2(floor)})`); }
+  },
+  expose: (i, X) => { X.e.tag = i.on ? `Zona · Charge ${i.charge}/${i.kit.zone.cap}` : ""; },
+});
+function zoneCharge(i, X, n, why) {
+  const M = i.kit.zone; if (!i.on || !(n > 0)) return;
+  i.charge += n;
+  while (i.charge >= M.cap) {   // Skill extra (Follow-Up): gasta a Charge, devolve Energia e ataca
+    i.charge -= M.cap;
+    X.note(X.e, `↳ ${i.kit.name}: Charge ${M.cap}/${M.cap} (${why}) · regenera ${M.regen} de Energia e usa a Skill uma vez extra (Follow-Up)`);
+    X.addEnergy(i.slot, M.regen, true); X.addEnergy(i.slot, i.kit.energy.S);
+    if (M.hp) i.charge += M.hp;
+    X.attack(i.slot, "aoe", M.bounces);
+    if (M.delay) { X.delay(i.units.cd, M.delay); X.note(X.e, `↳ ${i.kit.name}: contagem atrasada ${M.delay}% (E1) · age em ${i.units.cd.next.toFixed(1)} AV`); }
+  }
+}
 
 const api = { list, register, keys: () => list.map((m) => m.key) };
 if (typeof module !== "undefined") module.exports = api; else root.HSRMech = api;

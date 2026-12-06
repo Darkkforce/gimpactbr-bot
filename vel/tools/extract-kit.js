@@ -48,7 +48,7 @@ function fromDataset(D, c) {
   const used = Object.values(sk).filter(Boolean), tids = new Set(c.skill_trees);   // traço do kit novo = id com "1" na frente (1306101 → 11306101)
   const trees = c.skill_trees.filter((id) => !tids.has("1" + id)).map((id) => ({ id, ...D.character_skill_trees[id] })).filter((t) => t.desc);
   const pv = (D.character_promotions[c.id] || { values: [] }).values.slice(-1)[0];
-  const N = { src: "dataset", name: c.name, tag: c.tag, maxEnergy: Number(c.max_sp), spdBase: pv && pv.spd && pv.spd.base, sk: {}, label: `dataset ${grp[0].id}…${Number(grp[0].id) >= 1e6 ? " (kit novo)" : ""}`,
+  const N = { src: "dataset", name: c.name, tag: c.tag, path: PATHNAME[c.path] || c.path, maxEnergy: Number(c.max_sp), spdBase: pv && pv.spd && pv.spd.base, sk: {}, label: `dataset ${grp[0].id}…${Number(grp[0].id) >= 1e6 ? " (kit novo)" : ""}`,
     extra: grp.filter((s) => !used.includes(s) && !/^Maze/.test(s.type)).map((s) => ({ name: `${s.name} [${s.type}]`, text: textAt(s, 0) })),
     traces: trees.map((t) => ({ name: t.name, text: textAt(t, 0).replace(/\s+/g, " ") })),
     ranks: c.ranks.map((rid) => D.character_ranks[rid]).filter(Boolean).map((r) => ({ rank: r.rank, name: r.name, text: r.desc.replace(/\s+/g, " ") })) };
@@ -85,11 +85,16 @@ function fromWiki(txt, N0) {
 
 // ── N → kit ──────────────────────────────────────────────────────────────────────────────────
 const ATKLESS = /^(Support|Defen[cs]e|Restore|Enhance)$/;
+const PATHNAME = { Warrior: "Destruction", Rogue: "Hunt", Mage: "Erudition", Shaman: "Harmony", Warlock: "Nihility", Knight: "Preservation", Priest: "Abundance", Memory: "Remembrance", Elation: "Elation" };   // Caminho do dataset → nome no jogo (filtra os Light Cones)
+const POINTS_ULT = 30;   // max_sp abaixo disso não é Energia: é custo em PONTOS (Acheron: 9 de Slashed Dream)
 function build(N) {
   const rep = [], warn = [], P = (src, field, val, note) => rep.push({ src, field, val, note }), wiki = N.src === "wiki";
   const kit = { name: N.name, aliases: [...new Set([N.name.toLowerCase(), N.tag])].filter((a) => /^[\p{L}\d' .•-]+$/u.test(a)), B: { sp: 1 }, S: { sp: -1 }, U: { sp: 0 } };
   const energy = { max: N.maxEnergy, B: 20, S: 30, U: 5 }, sk = N.sk, T = (k) => (sk[k] ? sk[k].text : "");
-  P("dado", "name", N.name); P("dado", "fonte dos textos", N.label); P("dado", "energy.max", N.maxEnergy, "max_sp = custo da Ult");
+  P("dado", "name", N.name); P("dado", "path", N.path, "Caminho: define quais Light Cones o personagem equipa"); P("dado", "fonte dos textos", N.label); P("dado", "energy.max", N.maxEnergy, "max_sp = custo da Ult");
+  const pts = N.maxEnergy > 0 && N.maxEnergy < POINTS_ULT;   // Ult por pontos: não há barra de Energia
+  if (pts) warn.push(`max_sp = ${N.maxEnergy}: parece custo da Ult em PONTOS, não Energia — o kit sai SEM energy; modele os pontos numa mecânica própria (como dream em mechanics.js)`);
+  kit.path = N.path;
   // SP e energia por ação: a wiki informa; sem ela, regra geral do jogo
   const gotE = [], gotSp = [];
   for (const L of ["B", "S", "U"]) if (sk[L]) {
@@ -142,13 +147,13 @@ function build(N) {
   const tags = Object.keys(found).filter((k) => k !== "energia");
   kit.todo = (tags.length ? "Revisar (detectado nos textos): " + tags.join(", ") + ". " : "") + (N.extra.length ? "Skills secundárias não modeladas: " + N.extra.map((s) => s.name.replace(/ \[.*$/, "")).join(", ") + ". " : "") + (wiki ? "" : "Custos de SP fora do padrão e energia por ação precisam de conferência (sem wiki).");
   kit.desc = `Gerado de ${N.label}. Só o que as fontes informam; regras próprias em todo.`;
-  kit.energy = energy;
+  if (pts) kit.todo = "⚠ Ult por PONTOS (" + N.maxEnergy + "), sem Energia: criar mecânica própria. " + kit.todo; else kit.energy = energy;
   return { kit, rep, warn, found };
 }
 
 // ── saída ────────────────────────────────────────────────────────────────────────────────────
 const js = (v) => Array.isArray(v) ? "[" + v.map(js).join(", ") + "]" : v && typeof v === "object" ? "{ " + Object.entries(v).map(([k, x]) => `${/^[a-z_]\w*$/i.test(k) ? k : JSON.stringify(k)}: ${js(x)}`).join(", ") + " }" : JSON.stringify(v);
-const ORDER = ["name", "aliases", "cap", "techStart", "turnStart", "bank", "B", "S", "U", "spdBuff", "energy", "e", "desc", "todo"];
+const ORDER = ["name", "path", "aliases", "cap", "techStart", "turnStart", "bank", "B", "S", "U", "spdBuff", "energy", "e", "desc", "todo"];
 const entry = (id, k) => `  ${id}: {\n${ORDER.filter((f) => k[f] !== undefined).map((f) => `    ${f}: ${js(k[f])},`).join("\n")}\n  },`;
 function flat(k) {
   const o = {}, sb = (p, b) => b && ["base", "pct", "turns"].forEach((f) => { o[p + ".spdBuff." + f] = b[f]; });

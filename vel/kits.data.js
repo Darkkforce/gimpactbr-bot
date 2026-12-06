@@ -15,17 +15,19 @@
 //        S.enh     { min, gem, to, per }  Skill aprimorada (ver mecânica "gem")
 //        spdBuff   { label, base (SPD base), pct, turns }  buff de SPD do próprio kit (fixo = base × pct%; turns 0 = sempre)
 //        e         { <eidolon>: ajuste }  vale do eidolon indicado em diante (cap/turnStart/sp somam; o resto substitui)
+//        path      Caminho: Destruction · Hunt · Erudition · Harmony · Nihility · Preservation · Abundance · Remembrance · Elation (filtra os Light Cones)
 //        startAdv  % de avanço do próprio personagem no início da luta (traço; soma ao “Avanço no início” da tela)     techDelay  % de atraso dos inimigos ao entrar na luta com a Técnica marcada
 //        todo      o que este kit NÃO modela ainda (aparece na tela, para ninguém achar que está completo)
 //   2. Regra própria que não cabe em número → campo de uma MECÂNICA registrada em mechanics.js:
 //        fu    ataque extra por Cargas { c0, max, sp } (+ techCharges, U.ch)       bank   SP guardado da Ult (máx.)
 //        fua   ataque extra do Talento depois da Ult de outro aliado { en, self? } (Tribbie; só mexe na Energia)
 //        gem   Gem Energy { start, techStart, ult }                                joint  ataque conjunto { by, sp, atMost, uses }
+//        dream  Slashed Dream do Acheron { max, start, skill, debuff, turnStart, quad, techStacks, afterUlt }    zone  Zona e Infinite Fury do Mortenax Blade { name, spd, cap, regen, bounces, hits, delay, hp }
 //        memo  memoespírito com Charge { name, spd, per, summon, first, skill, ult, baddies, joint, en, reset, epic, enhEn, adv, back, bounces } (Desbravador da Recordação — ver mechanics.js)
 //      Mecânica inédita: registre uma nova em mechanics.js (não precisa mexer no motor).
 (function (root) {
 const KITS = {
-  sparkle: { name: "Sparkle", aliases: ["sparkle"], cap: 2, techStart: 3, bank: 10, energy: { max: 110, B: 30, S: 30, U: 5, tech: 20 },   // kit atualizado (Novaflare): ids 11306xx
+  sparkle: { name: "Sparkle", path: "Harmony", aliases: ["sparkle"], cap: 2, techStart: 3, bank: 10, energy: { max: 110, B: 30, S: 30, U: 5, tech: 20 },   // kit atualizado (Novaflare): ids 11306xx
     B: { sp: 1, tg: "st" }, S: { sp: -1, atk: false, adv: { pct: 50 } }, U: { sp: 6, atk: false },
     buffs: [
       { id: "crit", name: "CRIT DMG da Skill", icon: "💥", on: "S", who: "target", turns: 2, tick: "end" },   // no aliado escolhido em “Skill avança”
@@ -34,7 +36,7 @@ const KITS = {
     e: { 1: { spdBuff: { label: "E1", base: 101, pct: 15, turns: 0 } },   // E1: +15% da SPD base (101) = +15,15, sempre ativo (valor do tuning)
          4: { cap: 1, U: { sp: 1 } } },                                    // E4 (nos dados): Ult +1 SP e limite +1
     desc: "(kit Novaflare) E1: SPD +15,15 (15% da base 101), sempre ativo (valor usado no tuning). Limite de SP +2 (+1 no E4). Técnica: +3 SP no início. Skill −1. Ult +6 SP (+1 no E4): o que passar do limite fica guardado (até 10) e volta quando o turno de um aliado termina com o SP abaixo do limite. Skill avança em 50% o aliado escolhido no campo “Skill avança” (nela mesma não avança). Skill e Ult não atacam, então não ativam o ataque extra do Archer." },
-  archer: { name: "Archer", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5, fu: 5 },
+  archer: { name: "Archer", path: "Hunt", aliases: ["archer", "emiya"], cap: 2, techCharges: 1, energy: { max: 220, B: 20, S: 30, U: 5, fu: 5 },
     B: { sp: 1, tg: "st" }, S: { sp: -2, multi: 5, tg: "st" }, U: { sp: 0, ch: 2, tg: "st" },
     fu: { c0: 1, max: 4, sp: 1, tg: "st" },
     buffs: [
@@ -44,7 +46,7 @@ const KITS = {
     e: { 1: { S: { e1: { at: 3, sp: 2 } } },      // E1: +2 SP depois do 3º uso da Skill no turno
          6: { turnStart: 1 } },                    // E6: +1 SP no início do turno
     desc: "limite de SP +2 (E6: +1 SP no início do turno). Skill custa 2 SP e pode ser usada até 5 vezes no mesmo turno: o botão de rótulo passa por S, S2, S3, S4, S5. No E1, o 3º uso recupera 2 SP. Ataque extra: cada ataque de um aliado gasta 1 Carga e dá +1 SP; começa com 1 Carga, a Ult dá +2 (máx. 4) e a Técnica dá +1." },
-  rin: { name: "Rin", aliases: ["rin", "tohsaka"], cap: 2, buffs: [
+  rin: { name: "Rin", path: "Erudition", aliases: ["rin", "tohsaka"], cap: 2, buffs: [
       { id: "vuln", name: "Dano sofrido +20%", icon: "🎯", on: "U", who: "enemies", turns: 3, tick: "end" },
       { id: "crit", name: "CRIT DMG +70%", icon: "💢", on: "sp", who: "actor", turns: 2, tick: "end", quiet: true },   // Talento: aliado que gasta ou recupera SP (quem agiu; a Ult que devolve SP vale para todos)
     ],
@@ -56,7 +58,7 @@ const KITS = {
     spdBuff: { label: "Ladylike Poise", base: 102, pct: 20, turns: 3 },   // +20% da SPD base (102) = +20,4: início da luta e depois da Skill aprimorada
     desc: "limite de SP +2. Ult +1 SP. Gem Energy 💎: começa com 20 (+10 com a Técnica); ganha +1 por SP gasto ou recuperado por qualquer aliado e +12 na Ult. Skill aprimorada com 💎 ≥ 15 ou SP ≥ 7: gasta SP até sobrar 2 (+2 💎 por SP) e depois gasta 3 💎 por repetição, sobrando 💎 mod 3. Ataque conjunto com o Archer: +4 SP quando, depois de uma Skill dele, o SP está em 3 ou menos (ou no 5º uso); uma vez por turno da Rin. O ataque conjunto conta como ataque de aliado (ativa o ataque extra do Archer).",
     todo: "E1 da Rin (Shadow Gem) e inimigos derrotados antes do ataque extra. E6: o turno extra só mexe no SP se você der um rótulo a ele (botão da linha “extra”); o buff de SPD do traço renova no turno extra com Skill aprimorada, mas a duração só conta nas ações normais." },
-  tribbie: { name: "Tribbie", aliases: ["tribbie"], energy: { max: 120, B: 20, S: 30, U: 5, start: 30, ally: 1.5 },   // dados: wiki (tools/wiki/tribbie.txt) = dataset
+  tribbie: { name: "Tribbie", path: "Harmony", aliases: ["tribbie"], energy: { max: 120, B: 20, S: 30, U: 5, start: 30, ally: 1.5 },   // dados: wiki (tools/wiki/tribbie.txt) = dataset
     fua: { en: 5, tg: "aoe" },
     buffs: [   // duração diminui no início de cada turno dela (wiki)
       { id: "zone", name: "Zona", icon: "🌀", on: "U", who: "self", turns: 2, tick: "start", field: true },
@@ -66,7 +68,7 @@ const KITS = {
     e: { 6: { fua: { self: true } } },                              // E6: o ataque extra também sai depois da Ult dela
     desc: "Sem limite de SP extra nem SP na Ult. Básico +1 SP; Skill −1 SP e não ataca (Numinosity: +24% de RES PEN para aliados, 3 turnos), então não ativa o ataque extra do Archer. A Ult ativa a Zona (2 turnos) e é um ataque. Talento: depois da Ult de outro aliado, ela faz um ataque extra (+5 de Energia, 1× por personagem; usar a Ult dela zera a contagem; no E6 também sai depois da própria Ult). Energia: começa com +30 do traço e ganha +1,5 por alvo atingido em ataques de aliados — conta os inimigos preenchidos na tela (Básico dela: até 3; ataques em área: todos; sem inimigos = 1).",
     todo: "Não modelados: Zona (DMG extra após ataques de aliados), Numinosity, inimigos derrotados no meio da luta (a conta usa os preenchidos) e eidolons que não mexem em SP/Energia." },
-  tbr: { name: "Desbravador da Recordação", aliases: ["desbravador da recordacao", "desbravadora da recordacao", "trailblazer remembrance", "remembrance trailblazer", "playergirl4"],
+  tbr: { name: "Desbravador da Recordação", path: "Remembrance", aliases: ["desbravador da recordacao", "desbravadora da recordacao", "trailblazer remembrance", "remembrance trailblazer", "playergirl4"],
     energy: { max: 160, B: 20, S: 30, U: 5 },   // wiki = dataset (tools/wiki/playergirl4.txt)
     startAdv: 30, techDelay: 50,                // traço Rhapsode's Scepter: +30% de avanço no início · Técnica: inimigos −50% (Time Stop)
     B: { sp: 1, tg: "st" }, S: { sp: -1, atk: false }, U: { sp: 0, atk: false },   // Skill e Ult não atacam o time: quem ataca na Ult é o Mem (mecânica memo)
@@ -74,6 +76,19 @@ const KITS = {
     buffs: [{ id: "sup", name: "Mem's Support", icon: "🤝", on: "support", who: "supp", turns: 3, tick: "end" }],   // no aliado escolhido em “Apoio do Mem”
     desc: "Memoespírito Mem (SPD 130). Skill −1 SP: invoca o Mem (já com 50% de Charge, +40% na 1ª vez) ou, com ele em campo, +10% de Charge. Ult (160 de Energia, +5): invoca se preciso, +40% de Charge, o Mem ataca todos e ganha 1 Epic (máx. 2). Com Epic e o Mem em campo o Básico (+1 SP) vira o ataque conjunto: gasta 1 Epic, +10% de Charge, 30 de Energia. A cada 10 de Energia que os aliados regeneram no total, +1% de Charge (Energia cheia não gera Charge); Baddies! Trouble! dá +5%. Com 100% de Charge o Mem age logo depois da ação em curso e usa Lemme! Help You!: avança em 100% o aliado escolhido em “Apoio do Mem” (nele mesmo não avança) e dá o buff Mem's Support por 3 turnos. Traço: avança 30% no início da luta. Técnica: inimigos atrasados em 50%. O Mem some se derrotado (campo “Mem some após a ação nº”): o dono avança 25%.",
     todo: "Confirmado: a Charge volta a 0% depois do Apoio (memo.reset) e a Energia das ações do Mem vai para o dono (memo.en). Limite: só conta Energia de aliados COM kit (sem kit não há Energia no modelo) — some quando o catálogo crescer. Só a Energia que de fato entra gera Charge (cheio = 0). A conferir: ataques do Mem contam como ataque de aliado (Archer, Tribbie). Não modelados: E2 (8 de Energia quando outros memoespíritos agem), E4 (+3% de Charge por aliado sem Energia), dano e True DMG do Apoio, vida do Mem (use “Mem some após a ação nº”) e Mem agindo antes de a Skill/Ult o invocar." },
+  acheron: { name: "Acheron", path: "Nihility", aliases: ["acheron"],
+    B: { sp: 1, tg: "st" }, S: { sp: -1, tg: "blast" }, U: { sp: 0, tg: "aoe" },   // sem Energia: a Ult custa 9 pontos de Slashed Dream (mecânica dream)
+    dream: { max: 9, start: 5, skill: 1, debuff: 1, turnStart: 0, quad: 3, techStacks: 1, afterUlt: 1 },
+    e: { 2: { dream: { turnStart: 1 } } },   // E2: no início do turno +1 ponto
+    desc: "Sem Energia: a Ult (Slashed Dream Cries in Red) custa 9 pontos de Slashed Dream. Começa a luta com 5 (traço Red Oni). Skill −1 SP: +1 ponto. Cada ação de aliado que aplica debuff dá +1 ponto (marque em “Aplica debuff” de cada aliado). Pontos acima de 9 viram pilhas de Quadrivalent Ascendance (até 3); a Técnica dá 1 pilha no início; depois de cada Ult gasta-se 1 pilha para ganhar 1 ponto. E2: +1 ponto no início do turno. O Básico dá +1 SP. A Ult não gasta SP.",
+    todo: "Suposições a conferir: cada Ult consome 1 pilha de Quadrivalent para dar 1 ponto; o debuff do aliado conta uma vez por ação (Básico/Skill/Ult marcados). Não modelados: EX1 (Follow-Up depois que um aliado ataca inimigo com Crimson Knot: dá +1 ponto, 1 vez por turno), pontos de debuffs aplicados fora do turno do aliado, Crimson Knot e dano. A Energia não existe para ela." },
+  mortenaxblade: { name: "Mortenax Blade", path: "Nihility", aliases: ["mortenax blade", "mortenaxblade"],
+    energy: { max: 160, B: 20, S: 30, U: 5, cap: 240, floor: 0.75 },   // cap: guarda até 80 de Energia acima do máximo (traço Bone, Hardened) · floor: no início da luta e quando a Zona acaba volta a pelo menos 75%
+    B: { sp: 1, tg: "st" }, S: { sp: 0, tg: "aoe" }, U: { sp: 0, atk: false },   // Skill não gasta SP (só existe na Zona); a Ult cria a Zona e não ataca
+    zone: { name: "Infinite Fury", spd: 70, cap: 9, regen: 25, bounces: 4, hits: 1, delay: 0, hp: 0 },
+    e: { 1: { zone: { delay: 15 } }, 2: { zone: { cap: 7 } }, 6: { zone: { hp: 1 } } },   // E1: a Skill extra atrasa a contagem em 15% · E2: Charge máx. 7 · E6: gastar HP dá +1 Charge
+    desc: "A Ult (160 de Energia, +5) cria a Zona e uma contagem de SPD 70 na fila de ação; quando ela age, a Zona acaba. Na Zona: o Básico vira o aprimorado (+1 SP, 20 de Energia), a Skill fica liberada (não gasta SP, 30 de Energia) e a Ult vira Tenax Per Ignem. Fora da Zona a Skill não pode ser usada. Charge: +1 por ataque de aliado (inclusive dele e de memoespíritos) e +1 por golpe sofrido (campo “Golpes sofridos por ação inimiga”). Com 9 de Charge: regenera 25 de Energia e usa a Skill uma vez extra (Follow-Up, +30 de Energia). A Energia pode passar de 160 (até 240) e o excesso fica para depois; no início da luta e quando a Zona acaba ela volta a pelo menos 75%. E1: a Skill extra atrasa a contagem em 15%. E2: Charge máx. 7. E6: Skill/Ult dão +1 Charge (gastam HP).",
+    todo: "Suposições a conferir: Tenax Per Ignem custa a mesma Energia da Ult (160); a Charge zera quando a Zona acaba; ataques do próprio Mortenax e golpes sofridos (1 por ação inimiga, ajustável) contam para a Charge; a Skill extra sempre acontece (HP suficiente). Não modelados: HP (consumo, cura e “não cai”), dano, Taunt, E2 (Ult de aliado como Follow-Up), troca de alvo dos inimigos." },
 };
 if (typeof module !== "undefined") module.exports = KITS; else root.HSRKitData = KITS;
 })(typeof window !== "undefined" ? window : globalThis);

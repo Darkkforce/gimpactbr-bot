@@ -120,6 +120,30 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     ov.querySelector('button[data-a="close"]').click(); assert(!$("shareOv"), "o painel não fechou");
   }
 
+  // 5h) Acheron / Mortenax Blade na tela: DDD só para a Harmonia, “Aplica debuff” só com Acheron, “Golpes sofridos” só no Mortenax
+  {
+    const before = JSON.parse(JSON.stringify(w.snap())), vis = (id) => $(id).style.display !== "none", K = w.HSRKits;
+    set("nome", "Acheron"); set("spd", "140"); fill(al[0], "Sparkle", "120"); fire($("ki_k0"), "change"); fire($("ki_k1"), "change");
+    assert(/Kit aplicado: Acheron/.test($("ki_i0").textContent) && /Kit aplicado: Sparkle/.test($("ki_i1").textContent), "kits não reconhecidos: " + $("ki_i0").textContent + " | " + $("ki_i1").textContent);
+    assert(!vis("ki_dw0"), "Acheron (Nihility) não equipa o DDD"); assert(!vis("ki_nw0") && !vis("ki_rw0") && vis("ki_nw1"), "Acheron não tem Energia/ERR; a Sparkle tem"); assert(vis("ki_dw1"), "Sparkle (Harmony) equipa o DDD");
+    assert(!vis("ki_bw0") && vis("ki_bw1"), "“Aplica debuff” aparece para o aliado, não para o Acheron");
+    $("ki_d1").value = "24"; fire($("ki_d1"), "change"); assert.strictEqual(JSON.stringify(K.ultAdv()), '{"1":{"all":24,"self":0}}');
+    $("ki_k1").value = "archer"; fire($("ki_k1"), "change"); assert(!vis("ki_dw1"), "Archer (Hunt) não equipa o DDD"); assert.strictEqual($("ki_d1").value, "0", "o DDD sai ao trocar para quem não o equipa"); assert.strictEqual(JSON.stringify(K.ultAdv()), "{}");
+    $("ki_k1").value = "auto"; fire($("ki_k1"), "change");
+    $("ki_b1_S").checked = true; $("ki_b1_U").checked = true; fire($("ki_b1_S"), "change");
+    assert.strictEqual(JSON.stringify(K.debuffMap()), '{"1":"SU"}'); const bi = w.buildInput(); assert(!bi.err, bi.err); assert.strictEqual(JSON.stringify(bi.debuff), '{"1":"SU"}');
+    // salvar/restaurar guarda os debuffs
+    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.dz[1]), '["SU",""]');
+    $("ki_b1_S").checked = false; $("ki_b1_U").checked = false; w.restore(sn); assert($("ki_b1_S").checked && $("ki_b1_U").checked && !$("ki_b1_B").checked, "debuffs não voltaram");
+    // sem Acheron no time o campo some e o motor não recebe debuff
+    set("nome", "Mortenax Blade"); fire($("ki_k0"), "change"); assert(/Kit aplicado: Mortenax Blade/.test($("ki_i0").textContent)); assert(!vis("ki_bw1"), "sem Acheron não há “Aplica debuff”"); assert.strictEqual(JSON.stringify(K.debuffMap()), "{}");
+    assert(vis("ki_zw0") && !vis("ki_zw1"), "“Golpes sofridos” só no Mortenax"); assert.strictEqual($("ki_z0").placeholder, "1");
+    $("ki_z0").value = "3"; fire($("ki_z0"), "change"); assert.strictEqual(JSON.stringify(K.zoneHits()), '{"0":3}'); assert.strictEqual(JSON.stringify(w.buildInput().zoneHits), '{"0":3}');
+    const sn2 = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(sn2.dz[0][1], "3"); $("ki_z0").value = ""; w.restore(sn2); assert.strictEqual($("ki_z0").value, "3");
+    assert(/Energia inicial 120\/160/.test($("ki_i0").textContent), "a Energia inicial mostra o piso de 75%: " + $("ki_i0").textContent);
+    w.restore(before); w.render();
+  }
+
   // 6) salvar/compartilhar: snapshot e restore ida e volta
   const snap = w.snap(); assert(snap.k && snap.n === "Foco", "snap não guardou os kits/nome");
   w.restore(JSON.parse(JSON.stringify(snap))); assert.strictEqual($("nome").value, "Foco");

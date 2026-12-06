@@ -57,7 +57,8 @@ function actLabel(e, lab) {   // nome da ação por extenso (a tela usa B / S / 
 function extras(e) {
   const a = [];
   if (e.chg !== undefined) a.push(`Charge ${e.chg}%`); if (e.epic) a.push(`Epic ${e.epic}`); if (e.gem !== undefined) a.push(`Gem ${e.gem}`);
-  if (e.tie) a.push("empate de AV"); if (e.short) a.push("sem SP para a Skill"); if (e.ushort) a.push("Ult sem Energia");
+  if (e.tag) a.push(e.tag);   // estado do kit (Slashed Dream, Zona e Charge…)
+  if (e.tie) a.push("empate de AV"); if (e.blocked) a.push(e.blocked); else if (e.short) a.push("sem SP para a Skill"); if (e.ushort) a.push("Ult sem Energia/pontos");
   return a.join(" · ");
 }
 function orderItems(v, acts) {   // ações em ordem, com cada Ult (sim.ults) logo depois da ação em que ela saiu
