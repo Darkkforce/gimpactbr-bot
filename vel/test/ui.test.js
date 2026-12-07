@@ -125,20 +125,29 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     const before = JSON.parse(JSON.stringify(w.snap())), vis = (id) => $(id).style.display !== "none", K = w.HSRKits;
     set("nome", "Acheron"); set("spd", "140"); fill(al[0], "Sparkle", "120"); fire($("ki_k0"), "change"); fire($("ki_k1"), "change");
     assert(/Kit aplicado: Acheron/.test($("ki_i0").textContent) && /Kit aplicado: Sparkle/.test($("ki_i1").textContent), "kits não reconhecidos: " + $("ki_i0").textContent + " | " + $("ki_i1").textContent);
-    assert(!vis("ki_dw0"), "Acheron (Nihility) não equipa o DDD"); assert(!vis("ki_nw0") && !vis("ki_rw0") && vis("ki_nw1"), "Acheron não tem Energia/ERR; a Sparkle tem"); assert(vis("ki_dw1"), "Sparkle (Harmony) equipa o DDD");
+    assert(!vis("ki_dw0"), "Acheron (Nihility) não equipa o DDD"); assert(!vis("ki_nw0") && !vis("ki_rw0") && vis("ki_nw1"), "Acheron não tem Energia/ERR; a Sparkle tem");
+    assert(vis("ki_xw0") && vis("ki_csw0") && vis("ki_tdw0"), "Acheron: EX1, cone e “Time aplica debuff”"); assert(!vis("ki_xw1") && !vis("ki_csw1") && !vis("ki_tdw1"), "esses campos são só dela");
+    $("ki_x0").value = "1"; fire($("ki_x0"), "change"); assert.strictEqual(K.read()[0].kit.dream.fup, 1, "o toggle do EX1 chega ao kit"); $("ki_x0").value = "0"; fire($("ki_x0"), "change"); assert.strictEqual(K.read()[0].kit.dream.fup, 0);
+    $("ki_cs0").value = "1"; fire($("ki_cs0"), "change"); assert.strictEqual(K.read()[0].kit.dream.lc, 1, "o cone chega ao kit"); $("ki_cs0").value = "0"; fire($("ki_cs0"), "change");
+    assert.strictEqual(K.debuffAll(), false); $("ki_td0").value = "1"; fire($("ki_td0"), "change"); assert.strictEqual(K.debuffAll(), true); assert.strictEqual(w.buildInput().debuffAll, true); $("ki_td0").value = "0"; fire($("ki_td0"), "change"); assert(vis("ki_dw1"), "Sparkle (Harmony) equipa o DDD");
     assert(!vis("ki_bw0") && vis("ki_bw1"), "“Aplica debuff” aparece para o aliado, não para o Acheron");
     $("ki_d1").value = "24"; fire($("ki_d1"), "change"); assert.strictEqual(JSON.stringify(K.ultAdv()), '{"1":{"all":24,"self":0}}');
     $("ki_k1").value = "archer"; fire($("ki_k1"), "change"); assert(!vis("ki_dw1"), "Archer (Hunt) não equipa o DDD"); assert.strictEqual($("ki_d1").value, "0", "o DDD sai ao trocar para quem não o equipa"); assert.strictEqual(JSON.stringify(K.ultAdv()), "{}");
     $("ki_k1").value = "auto"; fire($("ki_k1"), "change");
-    $("ki_b1_S").checked = true; $("ki_b1_U").checked = true; fire($("ki_b1_S"), "change");
-    assert.strictEqual(JSON.stringify(K.debuffMap()), '{"1":"SU"}'); const bi = w.buildInput(); assert(!bi.err, bi.err); assert.strictEqual(JSON.stringify(bi.debuff), '{"1":"SU"}');
+    $("ki_b1_S").checked = true; $("ki_b1_U").checked = true; $("ki_b1_F").checked = true; $("ki_b1_M").checked = true; fire($("ki_b1_S"), "change");
+    assert.strictEqual(JSON.stringify(K.debuffMap()), '{"1":"SUFM"}', "ataque extra (F) e memoespírito (M) também"); const bi = w.buildInput(); assert(!bi.err, bi.err); assert.strictEqual(JSON.stringify(bi.debuff), '{"1":"SUFM"}');
     // salvar/restaurar guarda os debuffs
-    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.dz[1]), '["SU",""]');
-    $("ki_b1_S").checked = false; $("ki_b1_U").checked = false; w.restore(sn); assert($("ki_b1_S").checked && $("ki_b1_U").checked && !$("ki_b1_B").checked, "debuffs não voltaram");
+    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.dz[1]), '["SUFM","","0","0","0","","",""]');
+    $("ki_b1_S").checked = false; $("ki_b1_U").checked = false; $("ki_b1_F").checked = false; $("ki_b1_M").checked = false; w.restore(sn); assert($("ki_b1_S").checked && $("ki_b1_U").checked && $("ki_b1_F").checked && $("ki_b1_M").checked && !$("ki_b1_B").checked, "debuffs não voltaram");
+    // EX1, cone e time debuffando sobrevivem a salvar/restaurar
+    $("ki_x0").value = "1"; $("ki_cs0").value = "1"; $("ki_td0").value = "1"; const sx = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sx.dz[0].slice(2, 5)), '["1","1","1"]'); $("ki_x0").value = "0"; $("ki_cs0").value = "0"; $("ki_td0").value = "0"; w.restore(sx);
+    assert.strictEqual($("ki_x0").value + $("ki_cs0").value + $("ki_td0").value, "111", "EX1/cone/time não voltaram"); $("ki_x0").value = "0"; $("ki_cs0").value = "0"; $("ki_td0").value = "0";
     // sem Acheron no time o campo some e o motor não recebe debuff
     set("nome", "Mortenax Blade"); fire($("ki_k0"), "change"); assert(/Kit aplicado: Mortenax Blade/.test($("ki_i0").textContent)); assert(!vis("ki_bw1"), "sem Acheron não há “Aplica debuff”"); assert.strictEqual(JSON.stringify(K.debuffMap()), "{}");
-    assert(vis("ki_zw0") && !vis("ki_zw1"), "“Golpes sofridos” só no Mortenax"); assert.strictEqual($("ki_z0").placeholder, "1");
-    $("ki_z0").value = "3"; fire($("ki_z0"), "change"); assert.strictEqual(JSON.stringify(K.zoneHits()), '{"0":3}'); assert.strictEqual(JSON.stringify(w.buildInput().zoneHits), '{"0":3}');
+    assert(vis("ki_zw0") && vis("ki_zow0") && vis("ki_zdw0") && vis("ki_zhw0") && !vis("ki_zw1"), "campos de golpes/dano/cura só no Mortenax"); assert(!vis("ki_xw0") && !vis("ki_csw0") && !vis("ki_tdw0"), "os campos do Acheron somem"); assert.strictEqual($("ki_z0").placeholder, "1"); assert.strictEqual($("ki_zo0").placeholder, "0");
+    $("ki_z0").value = "3"; fire($("ki_z0"), "change"); assert.strictEqual(JSON.stringify(K.zoneHits()), '{"0":3}'); assert.strictEqual(JSON.stringify(w.buildInput().zoneCfg), '{"0":{"hits":3}}');
+    $("ki_zo0").value = "1"; $("ki_zd0").value = "5"; $("ki_zh0").value = "2"; fire($("ki_zh0"), "change"); assert.strictEqual(JSON.stringify(K.zoneCfg()), '{"0":{"hits":3,"hitsOut":1,"dmg":5,"heal":2}}', "golpes, dano e cura chegam ao motor");
+    const sz = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify([sz.dz[0][1], sz.dz[0][5], sz.dz[0][6], sz.dz[0][7]]), '["3","1","5","2"]'); $("ki_zo0").value = ""; $("ki_zd0").value = ""; $("ki_zh0").value = ""; w.restore(sz); assert.strictEqual($("ki_zd0").value + "/" + $("ki_zh0").value + "/" + $("ki_zo0").value, "5/2/1"); $("ki_zo0").value = ""; $("ki_zd0").value = ""; $("ki_zh0").value = "";
     const sn2 = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(sn2.dz[0][1], "3"); $("ki_z0").value = ""; w.restore(sn2); assert.strictEqual($("ki_z0").value, "3");
     assert(/Energia inicial 120\/160/.test($("ki_i0").textContent), "a Energia inicial mostra o piso de 75%: " + $("ki_i0").textContent);
     w.restore(before); w.render();

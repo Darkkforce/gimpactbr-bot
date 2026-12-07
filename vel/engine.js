@@ -11,7 +11,8 @@
 //     mecânicas (mechanics.js) declaram unidades por `units(kit, slot)` e as chamam/removem por X.summon(u) / X.dismiss(u); `act(inst, X)` decide o que a unidade faz no turno dela
 //     inp.memoTarget?: { <slot do dono>: slot do aliado que o Apoio do memoespírito avança }   inp.memoGone?: { <slot do dono>: nº da ação do memoespírito depois da qual ele é derrotado }
 //     kit.startAdv (% de avanço do dono no início da luta) · kit.techDelay (% de atraso dos inimigos com a Técnica)
-//     inp.debuff?: { <slot do aliado>: "BSU" }  ações do aliado que aplicam debuff (alimentam o Slashed Dream do Acheron) · inp.zoneHits?: { <slot>: golpes sofridos por ação inimiga na Zona do Mortenax Blade }
+//     inp.debuff?: { <slot do aliado>: "BSUFM" }  ataques do aliado que aplicam debuff — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito (alimentam o Slashed Dream do Acheron) · inp.debuffAll?: true = todo ataque do time aplica debuff (Hysilens, Silver Wolf E2…)
+//     inp.zoneCfg?: { <slot do Mortenax Blade>: { hits, hitsOut, dmg, heal } }  golpes sofridos por ação inimiga (na Zona / fora), dano por golpe e cura por ação de aliado (% do HP máx.)
 //     kit.energy.cap (Energia que pode passar do máximo e fica guardada) · kit.energy.floor (fração mínima da Energia no início)
 //          stop?: (e) => bool — chamada a cada ação (e = linha do evento já registrada); true encerra a simulação ali (usado pelo solver para parar quando a condição já se decidiu)
 (function (root) {
@@ -81,7 +82,7 @@ function simulate(inp, opt) {
       es.cur = Math.max(0, before - es.max); gainEn(slot, es.kit.energy.U); X.note(X.e, `↳ ${KS[slot].name}: Ult${X.when ? " " + X.when : ""} · Energia ${r2(before)} → ${r2(es.cur)}`);
     }
     if (!runOwn("ultSp", slot, X)) gain(KS[slot].U.sp || 0); runOwn("ult", slot, X);
-    if (X.when && KS[slot].U.atk !== false) attack(slot, KS[slot].U.tg, 0, 1, X);   // Ult marcada pelo ⚡ que ataca: conta como ataque de aliado (na Ult do próprio turno, quem conta é o fim da ação)
+    if (X.when && KS[slot].U.atk !== false) attack(slot, KS[slot].U.tg, 0, 1, X, undefined, "U");   // Ult marcada pelo ⚡ que ataca: conta como ataque de aliado (na Ult do próprio turno, quem conta é o fim da ação)
     runAll("anyUlt", { ...X, caster: slot });
     const ua = (inp.ultAdv || {})[slot];   // avanço que o equipamento dá na hora da Ult: all = % em todos os aliados (DDD) · self = % em quem usou (Eagle)
     if (ua && (ua.all > 0 || ua.self > 0)) { if (ua.all > 0) advQ.push({ pct: ua.all }); if (ua.self > 0) advQ.push({ slots: [slot], pct: ua.self }); note(X.e, `↳ ${KS[slot].name}: avanço da Ult${ua.all > 0 ? ` ${ua.all}% no time todo` : ""}${ua.self > 0 ? ` · ${ua.self}% nela` : ""}`); }
@@ -106,7 +107,11 @@ function simulate(inp, opt) {
     }
     gainEn(+q, al * h);
   });
-  const attack = (src, tg, extra, times, X, sink) => { runAll("allyAttack", { ...X, attacker: src, tg }); allyEnergy(src, tg, extra, times, X, sink); };
+  const attack = (src, tg, extra, times, X, sink, kind) => {
+    // kind: B/S = Básico/Skill no turno de quem atacou · U = Ult · F = ataque extra (Follow-Up) · M = memoespírito. Sem kind: memoespírito (slot 20–23) = M; ataque do próprio dono da ação = o rótulo dele; qualquer outro = F
+    const kd = kind || (src >= 20 && src <= 23 ? "M" : X.a && src === X.a.slot && (X.L === "B" || X.L === "S") ? X.L : "F");
+    runAll("allyAttack", { ...X, attacker: src, tg, kind: kd }); allyEnergy(src, tg, extra, times, X, sink);
+  };
   // Memoespíritos/invocações no meio da luta. Unidade "dormente" (u.dormant): fora da fila de AV até entrar; ao sair (derrotada) volta a ficar dormente e perde os buffs.
   const summonUnit = (u, T, o) => {   // entra em campo: age em T + 10000/SPD (o.adv = % de avanço já na entrada); false se já estava em campo
     if (!u || !u.dormant) return false;
@@ -124,8 +129,8 @@ function simulate(inp, opt) {
   };
   // Contexto que as mecânicas recebem (ação de um personagem ou de uma unidade com act). f = campos próprios da ação (L, n, kit, d…)
   const mkX = (a, e, f) => {
-    const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex, sink) => attack(s, tg, ex || 0, 1, X, sink), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s],
-      inp, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
+    const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex, sink, kind) => attack(s, tg, ex || 0, 1, X, sink, kind), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s],
+      inp, insts: (key) => insts.filter((q) => q.m.key === key), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
     return Object.assign(X, f);
   };
   // Turno de uma unidade com mecânica própria (Mem): m.act(inst, X) decide o que ela faz. Não gasta SP nem usa rótulos.
@@ -156,7 +161,7 @@ function simulate(inp, opt) {
     phase = "Ação";
     let eNote = null, eSum = 0;   // Energia da própria ação: uma linha só (Skill ×N soma os usos)
     const ownEn = (what, base) => { const t = ENG[a.slot]; if (!t || !(base > 0)) return; eSum += base * (1 + t.err / 100); const txt = `↳ ${kit.name}: ${what} +${r2(eSum)} Energia`; if (eNote) eNote.text = txt; else eNote = note(e, txt); gainEn(a.slot, base); };
-    const hit = (tg) => { if (!d || d.atk !== false) attack(a.slot, tg, 0, 1, X); };   // o golpe acontece agora: ataque extra do Archer e regen da Tribbie
+    const hit = (tg) => { if (!d || d.atk !== false) attack(a.slot, tg, 0, 1, X, undefined, L === "U" ? "U" : L); };   // o golpe acontece agora: ataque extra do Archer e regen da Tribbie
     if (!kit) { if (L === "B") gain(1); else if (L === "S") { if (sp.cur > 0) sp.cur--; else e.short = true; } if (L && !e.short) hit(); }   // Skill sem SP não sai: não é golpe
     else if (L === "B") {
       runOwn("basic", a.slot, X);   // mecânica própria pode aprimorar o Básico: X.enh, X.enhName, X.enB (Energia), X.tg (alvos)

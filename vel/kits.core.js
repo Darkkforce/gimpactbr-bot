@@ -22,8 +22,9 @@ function matchKit(name, kits) {
 // ── kit pronto para o motor: eidolon e técnica aplicados ───────────────────────────────────────
 // Campos genéricos são copiados; cada mecânica registrada (mechanics.js) monta o seu campo a partir dos dados.
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
-function resolve(id, eid, tech, spdMode, kits) {
+function resolve(id, eid, tech, spdMode, kits, opts) {   // opts: { ex: true (eidolon especial), lc: id do Light Cone com efeito no kit (ex.: "shore") }
   const d = (kits || KITS)[id]; if (!d) throw new Error("kit desconhecido: " + id);
+  const mech = (p) => MECH.list.forEach((m) => { if (p[m.key] !== undefined && k[m.key] !== undefined) k[m.key] = isObj(p[m.key]) ? { ...k[m.key], ...p[m.key] } : p[m.key]; });
   const k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0, tech: !!tech, B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
   if (d.turnStart) k.turnStart = d.turnStart;
   if (d.startAdv) k.startAdv = d.startAdv;
@@ -38,15 +39,17 @@ function resolve(id, eid, tech, spdMode, kits) {
     if (p.turnStart) k.turnStart = (k.turnStart || 0) + p.turnStart;
     if (p.spdBuff && spdMode !== "off") k.spdBuff = { ...p.spdBuff, mode: spdMode || "always" };
     for (const L of ["B", "S", "U"]) for (const f in p[L] || {}) k[L][f] = f === "sp" ? (k[L].sp || 0) + p[L][f] : p[L][f];
-    MECH.list.forEach((m) => { if (p[m.key] !== undefined && k[m.key] !== undefined) k[m.key] = isObj(p[m.key]) ? { ...k[m.key], ...p[m.key] } : p[m.key]; });   // ajuste de eidolon numa mecânica
+    mech(p);   // ajuste de eidolon numa mecânica
   });
+  if (opts && opts.ex && d.ex) mech(d.ex);   // eidolon especial (EX): ajuste do mesmo formato
+  if (opts && opts.lc && d.lcFx && d.lcFx[opts.lc] && lcOk(k, opts.lc)) mech(d.lcFx[opts.lc]);   // efeito do Light Cone, só se o Caminho do personagem puder usá-lo
   return k;
 }
 
 // ── validação do catálogo ──────────────────────────────────────────────────────────────────────
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
-const GENERIC = new Set(["name", "aliases", "path", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
+const GENERIC = new Set(["name", "aliases", "path", "ex", "lcFx", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
 const ACTION = { B: new Set(["sp", "atk", "tg"]), S: new Set(["sp", "atk", "tg", "multi", "e1", "enh", "adv"]), U: new Set(["sp", "atk", "tg", "ch", "extra"]) }, TG = new Set(["st", "blast", "aoe"]);
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
@@ -100,8 +103,11 @@ function validate(kits) {
       Object.keys(o).forEach((f) => { if (f !== "name" && !fields.includes(f)) warn(id, `campo desconhecido em ${key}: "${f}"`); });
       fields.forEach((f) => { if (!num(o[f])) bad(id, `${key}.${f} precisa ser número (veio ${JSON.stringify(o[f])})`); else if (pos.includes(f) && !(o[f] > 0)) bad(id, `${key}.${f} precisa ser > 0`); });
     };
-    numObj("dream", ["max", "start", "skill", "debuff", "turnStart", "quad", "techStacks", "afterUlt"], ["max"]);
-    numObj("zone", ["spd", "cap", "regen", "bounces", "hits", "delay", "hp"], ["spd", "cap"]);
+    numObj("dream", ["max", "start", "knotStart", "skill", "debuff", "turnStart", "quad", "techStacks", "afterUlt", "fup", "fupBounces", "lc"], ["max"]);
+    numObj("zone", ["spd", "cap", "regen", "bounces", "hits", "hitsOut", "dmg", "heal", "skillHp", "ultHp", "revive", "e6", "delay"], ["spd", "cap"]);
+    const patchOk = (key, o) => { if (o === undefined) return; if (!isObj(o)) { bad(id, `${key} precisa ser objeto`); return; } Object.keys(o).forEach((f) => { if (!mkeys.has(f)) warn(id, `${key}: campo desconhecido "${f}"`); }); };
+    patchOk("ex", d.ex);
+    if (d.lcFx !== undefined) { if (!isObj(d.lcFx)) bad(id, "lcFx precisa ser objeto { cone: ajuste }"); else Object.keys(d.lcFx).forEach((c) => { if (!LC[c]) bad(id, `lcFx: Light Cone "${c}" não existe em LC`); else if (d.path && LC[c].path !== d.path) bad(id, `lcFx.${c}: o Light Cone é do Caminho ${LC[c].path}, o personagem é ${d.path}`); patchOk(`lcFx.${c}`, d.lcFx[c]); }); }
     if (d.zone && (typeof d.zone.name !== "string" || !d.zone.name.trim())) bad(id, "zone precisa de name");
     if (d.zone && !d.energy) bad(id, "zone precisa de energy (a Zona usa Energia: regen, cap e floor)");
     if (d.memo) {   // memoespírito com Charge: { name, spd, per, … }; spd e per > 0, o resto número
@@ -134,7 +140,7 @@ function validate(kits) {
 
 // Caminhos (paths) e Light Cones modelados: só o DDD (Harmony) muda a Ult de quem o usa; o Eagle é conjunto de relíquias (qualquer personagem).
 const PATHS = ["Destruction", "Hunt", "Erudition", "Harmony", "Nihility", "Preservation", "Abundance", "Remembrance", "Elation"];
-const LC = { ddd: { name: "Dance! Dance! Dance!", path: "Harmony" } };
+const LC = { ddd: { name: "Dance! Dance! Dance!", path: "Harmony" }, shore: { name: "Along the Passing Shore", path: "Nihility" } };   // shore: o Básico/Skill de quem o usa aplicam Mirage Fizzle (debuff → Slashed Dream do Acheron)
 const lcOk = (kit, lc) => !kit || !kit.path || !LC[lc] || kit.path === LC[lc].path;   // o personagem pode equipar este Light Cone? (sem path no kit: não dá para saber, então sim)
 const api = { KITS, resolve, matchKit, validate, words, PATHS, LC, lcOk };
 if (node) module.exports = api; else root.HSRKitsCore = api;
