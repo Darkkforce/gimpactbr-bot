@@ -78,8 +78,8 @@ function validate(kits) {
     if (d.energy !== undefined) {   // Energia: { max (custo da Ult), B, S, U (energia ganha por ação), tech? (Técnica), start? (ao iniciar a batalha) } — ainda não usada pelo motor
       if (!isObj(d.energy)) bad(id, "energy precisa ser objeto { max, B, S, U }");
       else {
-        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
-        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor"]);
+        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor", "hit"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
+        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor", "hit"]);
         if (d.energy.cap !== undefined && num(d.energy.cap) && d.energy.cap < d.energy.max) bad(id, "energy.cap precisa ser ≥ energy.max"); if (d.energy.floor !== undefined && num(d.energy.floor) && !(d.energy.floor >= 0 && d.energy.floor <= 1)) bad(id, "energy.floor precisa estar entre 0 e 1");
         if (!(num(d.energy.max) && d.energy.max > 0)) bad(id, "energy.max precisa ser número > 0");
       }
@@ -104,8 +104,16 @@ function validate(kits) {
       fields.forEach((f) => { if (!num(o[f])) bad(id, `${key}.${f} precisa ser número (veio ${JSON.stringify(o[f])})`); else if (pos.includes(f) && !(o[f] > 0)) bad(id, `${key}.${f} precisa ser > 0`); });
     };
     numObj("dream", ["max", "start", "knotStart", "skill", "debuff", "turnStart", "quad", "techStacks", "afterUlt", "fup", "fupBounces", "lc"], ["max"]);
-    numObj("zone", ["spd", "cap", "regen", "bounces", "hits", "hitsOut", "dmg", "heal", "skillHp", "ultHp", "revive", "e6", "delay"], ["spd", "cap"]);
+    numObj("zone", ["spd", "cap", "regen", "bounces", "dmg", "heal", "skillHp", "ultHp", "revive", "e6", "delay"], ["spd", "cap"]);
     const patchOk = (key, o) => { if (o === undefined) return; if (!isObj(o)) { bad(id, `${key} precisa ser objeto`); return; } Object.keys(o).forEach((f) => { if (!mkeys.has(f)) warn(id, `${key}: campo desconhecido "${f}"`); }); };
+    if (d.debuff !== undefined) {   // { own: "BSUFM", team: 0|1 }
+      if (!isObj(d.debuff)) bad(id, "debuff precisa ser objeto { own, team }");
+      else {
+        Object.keys(d.debuff).forEach((f) => { if (f !== "own" && f !== "team") warn(id, `campo desconhecido em debuff: "${f}"`); });
+        if (d.debuff.own !== undefined && !(typeof d.debuff.own === "string" && /^[BSUFM]*$/.test(d.debuff.own))) bad(id, `debuff.own precisa ser letras B S U F M (veio ${JSON.stringify(d.debuff.own)})`);
+        if (d.debuff.team !== undefined && !num(d.debuff.team)) bad(id, `debuff.team precisa ser número (veio ${JSON.stringify(d.debuff.team)})`);
+      }
+    }
     patchOk("ex", d.ex);
     if (d.lcFx !== undefined) { if (!isObj(d.lcFx)) bad(id, "lcFx precisa ser objeto { cone: ajuste }"); else Object.keys(d.lcFx).forEach((c) => { if (!LC[c]) bad(id, `lcFx: Light Cone "${c}" não existe em LC`); else if (d.path && LC[c].path !== d.path) bad(id, `lcFx.${c}: o Light Cone é do Caminho ${LC[c].path}, o personagem é ${d.path}`); patchOk(`lcFx.${c}`, d.lcFx[c]); }); }
     if (d.zone && (typeof d.zone.name !== "string" || !d.zone.name.trim())) bad(id, "zone precisa de name");

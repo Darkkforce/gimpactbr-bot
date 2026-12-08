@@ -80,4 +80,11 @@ const base = (o = {}) => ({ units: [{ name: "TB", spd: 150, k: 0, i: 0, slot: 0,
   const v2 = view(base({ ultList: {}, labels: { "0:1": "U" } })), a2 = v2.sim.ev.filter((e) => !e.mark && !e.x), it2 = S.orderItems(v2, a2);
   assert.strictEqual(v2.sim.ults.length, 1); assert.strictEqual(it2.filter((x) => x.u).length, 0); assert.strictEqual(S.actLabel(a2[0], v2.labelOf(a2[0])), "Ult");
 }
+// ataques inimigos registrados aparecem no setup e nos detalhes da ação do inimigo
+{
+  const v = view(base({ eAtk: { "0:*": [{ t: "bl", s: 1 }, { t: "aoe", s: 0 }], "0:2": [{ t: "st", s: 0 }] }, hitEnergy: 6 })), txt = parse(S.svg(v).svg).documentElement.textContent;
+  assert(txt.includes("Ataques inimigos registrados: 3 · Energia por golpe sofrido: 6"), "setup: " + txt.slice(0, 400)); assert(/ataca: Blast em Archer · AoE/.test(txt), "detalhes da ação do inimigo");
+  assert.strictEqual(S.extras({ atk: "Single em A · AoE" }), "ataca: Single em A · AoE");
+  assert(!parse(S.svg(view(base())).svg).documentElement.textContent.includes("Ataques inimigos registrados"), "sem ataques: sem linha");
+}
 console.log("ok — imagem do cenário: SVG válido, setup + memoespírito + linha do tempo + ordem + Energia, escape, limite de 36 ações");

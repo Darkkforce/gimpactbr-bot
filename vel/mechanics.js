@@ -29,7 +29,10 @@
 //   energyGain(inst, X)   qualquer aliado com Energia no modelo ganhou Energia. X.src = slot de quem ganhou, X.g = quanto (já com ERR), X.eff = quanto de fato entrou (0 com a Energia cheia)
 //   turnStart(inst, X)    início do turno do dono (antes dos gastos de SP): efeito próprio (E2 do Acheron)
 //   skillBlock(inst, X)   true = o dono não pode usar a Skill agora (Mortenax Blade fora da Zona): a ação não acontece (e.short; escreva o motivo em X.e.blocked)
-//   enemyAct(inst, X)     um inimigo agiu (X.a = o inimigo): golpes sofridos (Charge do Mortenax Blade)
+//   enemyAct(inst, X)     um inimigo agiu (X.a = o inimigo), sem dizer em quem
+//   hit(inst, X)          o dono foi atingido por um ataque inimigo registrado na tela (X.a = o inimigo, X.target = slot, X.etype = st|bl|aoe): Charge e HP do Mortenax Blade
+//   anyHit(inst, X)       qualquer aliado foi atingido (X.target = quem)
+//   teamDebuff(inst, X)   true = agora TODO ataque de aliado aplica debuff nos inimigos (Zona do Mortenax Blade; Silver Wolf E2). Quem acumula por debuff (Acheron) pergunta a todas as mecânicas
 //   hasUlt: true          a mecânica traz Ult que não usa Energia (pontos): a tela oferece “marcar Ult”
 //   act(inst, X)          turno de uma unidade declarada por `units` (X.a = a unidade): o que ela faz quando age. Sem rótulo, sem SP.
 //
@@ -37,7 +40,7 @@
 //   X.attack(slot, tg) registra um ataque de aliado (dispara allyAttack e a energia por alvo da Tribbie); X.allyEnergy(slot, tg) só a energia; X.energyOf(slot) · X.kitOf(slot)
 //   Invocação no meio da luta: X.summon(u[, { adv }]) põe a unidade dormente em campo (age em 10000/SPD de AV; adv = % de avanço já na entrada) · X.dismiss(u) tira (derrotada; perde os buffs)
 //   X.strike(slot, tg, kind) avisa as mecânicas (allyAttack) de um ataque que já pagou a própria Energia · X.attack(slot, tg, ex, sink, kind) registra um ataque (kind: B S U F M)
-//   X.delay(u, pct) atrasa a unidade agora · X.addEnergy(slot, qtd[, true]) (true = regen fixo, sem ERR) · X.advance(u, pct) avança a unidade quando a ação em curso termina · X.unit(slot) · X.buff("support", dono) aplica os kit.buffs com esse gatilho · X.inp = a entrada do motor
+//   X.hooked("gancho") = instâncias que têm esse gancho · X.delay(u, pct) atrasa a unidade agora · X.addEnergy(slot, qtd[, true]) (true = regen fixo, sem ERR) · X.advance(u, pct) avança a unidade quando a ação em curso termina · X.unit(slot) · X.buff("support", dono) aplica os kit.buffs com esse gatilho · X.inp = a entrada do motor
 //   sp.cur lê/escreve o SP (dispara spChange); sp.silent(v) escreve sem disparar; sp.max é o limite.
 (function (root) {
 const list = [];
@@ -203,12 +206,20 @@ register({
   expose: (i, X) => { X.e.chg = i.on ? r1(i.charge) : undefined; X.e.epic = i.epic; },
 });
 
+// ── Quem aplica debuff (dados) ─────────────────────────────────────────────────────────────────
+// kit.debuff = { own, team }. own: ataques DESTE personagem que aplicam debuff nos inimigos, em letras — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito; vale mesmo fora do turno dele (Ult, Follow-Up, memoespírito).
+// team: 1 = enquanto ele estiver no time TODO ataque de aliado aplica debuff (Silver Wolf E2; use e: { 2: { debuff: { team: 1 } } }). Estados dinâmicos usam o gancho teamDebuff (a Zona do Mortenax Blade).
+// Quem acumula por debuff (Slashed Dream do Acheron) soma isso ao que o jogador marcou em inp.debuff e a inp.debuffAll.
+register({ key: "debuff", resolve: (d) => ({ own: "", team: 0, ...d.debuff }), teamDebuff: (i) => !!i.kit.debuff.team });
+const debuffLetters = (X, owner) => String((X.inp.debuff || {})[owner] || "") + String(((X.kitOf(owner) || {}).debuff || {}).own || "");   // marcado na tela + declarado no kit
+const teamDebuffOn = (X) => !!X.inp.debuffAll || X.hooked("teamDebuff").some((q) => q.m.teamDebuff(q, X));
+
 // ── Slashed Dream (Acheron): a Ult não usa Energia, usa PONTOS ──────────────────────────────────
 // kit.dream = { max (pontos para a Ult), start (pontos no início), knotStart (Crimson Knot no início), skill (pontos da Skill e do Follow-Up), debuff (pontos por habilidade que aplica debuff), turnStart (E2), quad (máx. de pilhas de Quadrivalent),
 //               techStacks (pilhas com a Técnica), afterUlt (pontos que 1 pilha dá depois da Ult), fup (EX1: Follow-Up depois do ataque de um aliado em inimigo com Crimson Knot), fupBounces (golpes aleatórios dele), lc (cone Along the Passing Shore: o Básico/Skill dela aplicam debuff) }
 // • A Ult gasta os 9 pontos e remove todo Crimson Knot; depois, 1 pilha de Quadrivalent vira 1 ponto (e 1 Knot). Pontos acima de 9 viram pilhas (até `quad`).
 // • Cada ação rende no máximo 2 pontos: 1 PRÓPRIO (Skill ou Follow-Up) + 1 EXTERNO (talento: qualquer habilidade que aplique debuff, 1 vez por uso). O ponto do início do turno (E2) e o da pilha depois da Ult ficam fora desse limite.
-// • O que aplica debuff: ataques marcados em inp.debuff (B Básico, S Skill, U Ult, F ataque extra, M memoespírito), todo ataque do time com inp.debuffAll (Hysilens, Silver Wolf E2…), a Zona do Mortenax Blade (Balefire Bind em todo ataque de aliado e na Ult dele) e o cone dela (lc).
+// • O que aplica debuff: o declarado nos kits (kit.debuff: own/team), o marcado na tela (inp.debuff: B Básico, S Skill, U Ult, F ataque extra, M memoespírito), todo ataque do time com inp.debuffAll, estados que habilitam o time (teamDebuff: a Zona do Mortenax Blade) e o cone dela (lc). Tudo vale também para o Follow-Up dela.
 const isAllyAttacker = (s) => (s >= 0 && s <= 3) || (s >= 20 && s <= 23);   // aliados e memoespíritos
 register({
   key: "dream",
@@ -228,12 +239,11 @@ register({
   },
   afterAction: (i, X) => {   // habilidade de aliado (Básico/Skill) marcada como debuff que não passou por um ataque
     const t = X.a; if (!t || t.k > 1 || t.slot === i.slot || !(X.L === "B" || X.L === "S") || X.e.short) return;
-    if (String((X.inp.debuff || {})[t.slot] || "").includes(X.L)) dreamGain(i, X, i.kit.dream.debuff, `${t.name} aplicou debuff`, "ext");
+    if (debuffLetters(X, t.slot).includes(X.L)) dreamGain(i, X, i.kit.dream.debuff, `${t.name} aplicou debuff`, "ext");
   },
-  anyUlt: (i, X) => {   // Ult de outro aliado que aplica debuff
+  anyUlt: (i, X) => {   // Ult de outro aliado que aplica debuff (a Ult não precisa passar por um ataque: Fornax Ex Corpore, Ult de suporte…)
     const c = X.caster; if (c === i.slot) return;
-    const nm = (X.unit(c) || {}).name || "aliado", zone = X.insts("zone");
-    if (String((X.inp.debuff || {})[c] || "").includes("U") || X.inp.debuffAll || zone.some((z) => z.slot === c || z.on)) dreamGain(i, X, i.kit.dream.debuff, `Ult de ${nm} aplicou debuff`, "ext");
+    if (debuffLetters(X, c).includes("U") || teamDebuffOn(X)) dreamGain(i, X, i.kit.dream.debuff, `Ult de ${(X.unit(c) || {}).name || "aliado"} aplicou debuff`, "ext");
   },
   ult: (i, X) => {
     const M = i.kit.dream, before = i.pts;
@@ -247,10 +257,9 @@ register({
 function dreamDebuff(i, X, src, kind) {   // este ataque aplica debuff? devolve o motivo (texto) ou ""
   const M = i.kit.dream, self = src === i.slot, owner = src >= 20 && src <= 23 ? src - 20 : src;
   if (self && kind === "U") return "";   // na Ult dela não se aplica Crimson Knot
-  if (self) { if (M.lc && (kind === "B" || kind === "S" || kind === "F")) return "Mirage Fizzle (cone)"; }
-  else if (String((X.inp.debuff || {})[owner] || "").includes(kind)) return "ataque marcado como debuff";
-  if (X.inp.debuffAll) return "o time aplica debuff";
-  if (X.insts("zone").some((z) => z.on)) return "Balefire Bind (Zona do Mortenax)";
+  if (self) { if (M.lc && (kind === "B" || kind === "S" || kind === "F")) return "Mirage Fizzle (cone)"; }   // vale também para o Follow-Up dela (acúmulo externo)
+  else if (debuffLetters(X, owner).includes(kind)) return "ataque aplica debuff";
+  if (teamDebuffOn(X)) return "o time aplica debuff";   // inclui o próprio Follow-Up dela (Zona do Mortenax, Silver Wolf E2…)
   return "";
 }
 function dreamGain(i, X, n, why, kind) {   // kind: own (Skill/Follow-Up) · ext (debuff) · turn (E2) · after (pilha depois da Ult)
@@ -266,19 +275,15 @@ function dreamGain(i, X, n, why, kind) {   // kind: own (Skill/Follow-Up) · ext
 }
 
 // ── Zona e Infinite Fury (Mortenax Blade) ─────────────────────────────────────────────────────────
-// kit.zone = { name (da contagem), spd (da contagem), cap (Charge para a Skill extra), regen (Energia que a Charge devolve), bounces (golpes aleatórios da Skill), hits (golpes sofridos por ação inimiga NA Zona), hitsOut (idem fora da Zona),
+// kit.zone = { name (da contagem), spd (da contagem), cap (Charge para a Skill extra), regen (Energia que a Charge devolve), bounces (golpes aleatórios da Skill),
 //              dmg (% do HP máx. perdido por golpe), heal (% do HP máx. curado a cada ação de aliado), skillHp (% do HP gasto por Skill), ultHp (% do HP gasto pela Ult que cria a Zona), revive (% do HP que volta no golpe fatal), e6 (E6: Charge ao gastar HP/sofrer dano, 1 vez por ação), delay (E1: atraso da contagem, %) }
 // A Ult cria a Zona e uma CONTAGEM na fila de AV (unidade dormente, SPD fixa); no turno dela a Zona acaba. Na Zona: Básico aprimorado, Skill liberada (sem SP) e a Ult vira Tenax Per Ignem.
-// Charge: +1 por ataque de aliado (Básico, Skill, Follow-Up, Ult — inclusive dele e de memoespíritos) e +1 por golpe sofrido; só acumula com a Zona ativa e NÃO zera quando a Zona acaba. Com `cap`: gasta, devolve Energia e usa a Skill uma vez extra (Follow-Up) — só com HP > 1.
+// Charge: +1 por ataque de aliado (Básico, Skill, Follow-Up, Ult — inclusive dele e de memoespíritos) e +1 por golpe sofrido (ataques inimigos registrados na linha do tempo: hook hit); só acumula com a Zona ativa e NÃO zera quando a Zona acaba. Com `cap`: gasta, devolve Energia e usa a Skill uma vez extra (Follow-Up) — só com HP > 1.
 // HP (em % do máximo; “1 de HP” = quase 0): Skill e Ult gastam HP (nunca matam: vão a 1); golpe fatal na Zona não derruba: dispersa a Zona e devolve `revive`%. Com 1 de HP a Skill fica indisponível.
 const HP1 = 0.01;   // “1 de HP” em % do HP máx.
 const hpOk = (i) => i.hp > HP1 + 1e-9;
 const hpTxt = (i) => (hpOk(i) ? `HP ${Math.round(i.hp * 10) / 10}%` : "HP 1");
-const zcfg = (X, i, f) => {   // valor da tela (inp.zoneCfg) ou o padrão do kit; inp.zoneHits (antigo) vale para `hits`
-  const c = (X.inp.zoneCfg || {})[i.slot]; if (c && c[f] !== undefined && c[f] !== "") return Number(c[f]);
-  if (f === "hits") { const v = (X.inp.zoneHits || {})[i.slot]; if (v !== undefined && v !== "") return Number(v); }
-  return i.kit.zone[f];
-};
+const zcfg = (X, i, f) => { const c = (X.inp.zoneCfg || {})[i.slot]; return c && c[f] !== undefined && c[f] !== "" ? Number(c[f]) : i.kit.zone[f]; };   // valor da tela (inp.zoneCfg: dmg, heal) ou o padrão do kit
 register({
   key: "zone",
   create: () => ({ on: false, charge: 0, hp: 100, e6: null }),
@@ -299,14 +304,15 @@ register({
       zoneHpLoss(i, X, M.ultHp);
     } else { X.note(X.e, `↳ ${i.kit.name}: Tenax Per Ignem (Ult na Zona)`); X.attack(i.slot, "aoe", 0, undefined, "U"); }
   },
+  teamDebuff: (i) => i.on,   // na Zona todo ataque de aliado aplica Balefire Bind
   allyAttack: (i, X) => { if (i.on && isAllyAttacker(X.attacker)) zoneCharge(i, X, 1, "ataque de aliado"); },
   afterAction: (i, X) => {   // cura recebida a cada ação de aliado
     const t = X.a, h = zcfg(X, i, "heal"); if (!t || t.k > 1 || t.slot === i.slot || !(h > 0) || i.hp >= 100) return;
     i.hp = Math.min(100, i.hp + h); zoneCharge(i, X, 0, "HP recuperado");   // com HP de volta, a Charge guardada pode soltar a Skill extra
   },
-  enemyAct: (i, X) => {   // golpes sofridos: Charge (na Zona) e HP
-    const dmg = zcfg(X, i, "dmg"), n = zcfg(X, i, i.on ? "hits" : "hitsOut");
-    for (let k = 0; k < n; k++) { if (dmg > 0) zoneHurt(i, X, dmg); if (i.on) zoneCharge(i, X, 1, "golpe sofrido"); }
+  hit: (i, X) => {   // atingido por um ataque inimigo (registrado na linha do tempo): HP (dano por golpe) e, na Zona, +1 de Charge
+    const dmg = zcfg(X, i, "dmg"); if (dmg > 0) zoneHurt(i, X, dmg);
+    if (i.on) zoneCharge(i, X, 1, "golpe sofrido");
   },
   act: (i, X) => {   // turno da contagem: a Zona acaba
     X.e.did = `Fim do ${i.kit.zone.name}`; X.note(X.e, `↳ ${i.kit.name}: a contagem acabou · Zona e ${i.kit.zone.name} encerrados`); zoneEnd(i, X);

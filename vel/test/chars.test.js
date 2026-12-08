@@ -108,6 +108,54 @@ const tag = (s, n) => acts(s, "Acheron")[n].tag;
   assert(acts(s, "Acheron").every((e) => e.en === undefined)); assert(acts(s, "Pela").every((e) => e.en !== undefined)); assert.strictEqual(s.hasUlt, true);
 }
 
+// ── DEBUFF DECLARADO NOS KITS (own / team) ─────────────────────────────────────────────────────────────────────────────────
+{
+  const decl = (debuff) => ({ name: "Decl", B: { sp: 1 }, S: { sp: -1 }, U: { sp: 0 }, debuff });
+  const mk = (kits, labels, extra) => simulate({ units: [ACH(100), { name: "Decl", spd: 130, k: 1, i: 0, slot: 1, S: 0 }, { name: "Pela", spd: 120, k: 1, i: 1, slot: 2, S: 0 }, BOSS], rules: [], base: 330, names: ["Acheron", "Decl", "Pela"], labels, kits, ...extra });   // a ação dela fica sem rótulo: só interessa o que os aliados fazem
+  const pts = (s) => Number(/Slashed Dream (\d)/.exec(tag(s, 0))[1]);   // 1ª ação dela (100): Decl agiu em 76,9 e a Pela em 83,3
+  // own: o ataque do próprio personagem aplica debuff só nas letras declaradas, sem marcar nada na tela
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "B", team: 0 }) }], { "1:1": "B" })), 6, "Básico declarado: +1");
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "S", team: 0 }) }], { "1:1": "B" })), 5, "só a Skill declarada: o Básico não conta");
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "F", team: 0 }) }], { "1:1": "B" })), 5, "ataque extra declarado não vale para o Básico");
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "", team: 0 }) }], { "1:1": "B" })), 5, "kit sem debuff declarado");
+  // a marcação da tela soma ao que o kit declara (1 por ação)
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "B", team: 0 }) }], { "1:1": "B" }, { debuff: { 1: "B" } })), 6);
+  // team: todo ataque de aliado aplica debuff (Silver Wolf E2): o do Decl (kit) e o da Pela (sem kit), 1 ponto externo por ação
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "", team: 1 }) }], { "1:1": "B", "2:1": "B" })), 7, "dois ataques de aliados na mesma janela: +1 cada");
+  assert.strictEqual(pts(mk([ach(), { slot: 1, kit: decl({ own: "", team: 0 }) }], { "1:1": "B", "2:1": "B" })), 5, "sem team: nada");
+  // eidolon liga o team (modelo da Silver Wolf: E2 faz todo ataque do time debuffar)
+  const C = require("../kits.core.js"); C.KITS.__sw = { name: "SW teste", path: "Nihility", aliases: ["swteste"], B: { sp: 1 }, S: { sp: -1 }, U: { sp: 0 }, debuff: { own: "SU", team: 0 }, e: { 2: { debuff: { team: 1 } } } };
+  try {
+    assert.strictEqual(resolve("__sw", 0, false).debuff.team, 0); assert.strictEqual(resolve("__sw", 2, false).debuff.team, 1); assert.strictEqual(resolve("__sw", 2, false).debuff.own, "SU", "o E2 não apaga o que o kit já declara");
+    const sw = (e) => ({ slot: 1, kit: resolve("__sw", e, false) });
+    assert.strictEqual(pts(mk([ach(), sw(0)], { "1:1": "B", "2:1": "B" })), 5, "sem E2: o Básico dela e o da Pela não debuffam"); assert.strictEqual(pts(mk([ach(), sw(2)], { "1:1": "B", "2:1": "B" })), 7, "com E2: todo ataque do time debuffa");
+    assert.strictEqual(pts(mk([ach(), sw(0)], { "1:1": "S", "2:1": "B" })), 6, "sem E2 a Skill dela (declarada) debuffa");
+    assert.deepStrictEqual(validate().errors, []);
+  } finally { delete C.KITS.__sw; }
+  // Ult declarada (Mortenax: Fornax Ex Corpore aplica Balefire Bind): +1 na ação da Ult mesmo antes de a Zona existir; sem a Ult o Básico fora da Zona não debuffa
+  const units = [ACH(80), { name: "Mortenax", spd: 130, k: 1, i: 0, slot: 1, S: 0 }, BOSS];
+  const mm = (ult) => simulate({ units, rules: [], base: 200, names: ["Acheron", "Mortenax"], labels: { "1:1": "B" }, ultList: ult ? { "1:1": [{ slot: 1, at: 0 }] } : {}, kits: [ach(), { slot: 1, kit: resolve("mortenaxblade", 0, false) }], energy: { startPct: 100, cfg: {} } });
+  assert.strictEqual(tag(mm(false), 0), "Slashed Dream 5/9", "Básico dele fora da Zona não aplica debuff"); assert.strictEqual(tag(mm(true), 0), "Slashed Dream 6/9", "Ult (Balefire Bind) + Básico aprimorado na Zona = 1 externo por ação");
+  assert.strictEqual(resolve("mortenaxblade", 0, false).debuff.own, "U");
+}
+{
+  // Follow-Up dela (EX1): o cone e o time debuffando valem para ele como acúmulo externo (1 próprio + 1 externo = 2 por ação, nunca 3)
+  const units = [ACH(100), PELA(130), BOSS];
+  const mkf = (o, d) => simulate({ units, rules: [], base: 250, names: ["Acheron", "Pela"], labels: { "1:1": "B" }, kits: [ach(0, false, o)], ...d });
+  const t = (s) => tag(s, 0);
+  assert.strictEqual(t(mkf({ ex: true })), "Slashed Dream 6/9 · Knot 6", "só o Follow-Up: +1 próprio");
+  assert.strictEqual(t(mkf({ ex: true, lc: "shore" })), "Slashed Dream 7/9 · Knot 7", "cone: o Follow-Up ganha também o externo (2)");
+  assert.strictEqual(t(mkf({ ex: true, lc: "shore" }, { debuff: { 1: "B" } })), "Slashed Dream 7/9 · Knot 7", "o debuff do aliado já deu o externo: o do cone não passa de 2");
+  assert.strictEqual(t(mkf({ ex: true }, { debuff: { 1: "B" } })), "Slashed Dream 7/9 · Knot 7", "debuff do aliado + Follow-Up = 2");
+  assert.strictEqual(t(mkf({ ex: true }, { debuffAll: true })), "Slashed Dream 7/9 · Knot 7", "time debuffando: 2");
+}
+// validação do formato
+{
+  const base = () => ({ name: "F", aliases: ["f"], B: { sp: 1 }, S: { sp: -1 }, U: { sp: 0 } }), chk = (debuff) => validate({ f: { ...base(), debuff } });
+  assert.deepStrictEqual(chk({ own: "BSUFM", team: 1 }).errors, []); assert.deepStrictEqual(chk({ own: "" }).errors, []);
+  assert(chk({ own: "BX" }).errors.some((e) => /debuff\.own/.test(e))); assert(chk({ own: 1 }).errors.some((e) => /debuff\.own/.test(e))); assert(chk({ team: "1" }).errors.some((e) => /debuff\.team/.test(e))); assert(chk({ own: "S", teem: 1 }).warnings.some((e) => /teem/.test(e))); assert(chk("U").errors.some((e) => /debuff precisa ser objeto/.test(e)));
+}
+
 // ── TIPO DE ATAQUE (debuff fora de turno): B/S/U/F/M chegam ao allyAttack ───────────────────────────────────────────────
 {
   const MECH = require("../mechanics.js"), seen = [];
@@ -130,10 +178,12 @@ const tag = (s, n) => acts(s, "Acheron")[n].tag;
 }
 
 // ── MORTENAX BLADE ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// n golpes Single no Mortenax (slot 0) a cada ação do chefe (ataques inimigos registrados na linha do tempo)
+const EA = (n, s = 0) => ({ "0:*": Array.from({ length: n }, () => ({ t: "st", s })) });
 const MB = () => ({ name: "Mortenax", spd: 120, k: 0, i: 0, slot: 0, S: 0 }), DPS = { name: "DPS", spd: 130, k: 1, i: 0, slot: 1, S: 0 };
 const runM = (o) => { const lab = { ...(o.labels || {}) }; for (let k = 1; k <= 14; k++) if (lab["1:" + k] === undefined) lab["1:" + k] = "B"; return simulate({ units: [MB(), DPS, BOSS], rules: [], base: 330, names: ["Mortenax", "DPS"], energy: { startPct: 100, cfg: {} }, ...o, labels: lab }); };
 const mkz = (eid, o) => { const k = resolve("mortenaxblade", eid, false); if (o) Object.assign(k.zone, o); return { slot: 0, kit: k }; };
-const mk = (eid, zc) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:4": "S", "0:5": "B" }, ultList: { "0:1": [{ slot: 0, at: 0 }] }, kits: [mkz(eid)], zoneCfg: { 0: { hits: 4, ...(zc || {}) } } });
+const mk = (eid) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:4": "S", "0:5": "B" }, ultList: { "0:1": [{ slot: 0, at: 0 }] }, kits: [mkz(eid)], eAtk: EA(4) });
 {
   const s = mk(0), m = acts(s, "Mortenax"), cd = acts(s, "Infinite Fury");
   // Ult na ação 1 (83,3): Zona, 20% do HP e contagem de SPD 70 → 83,3 + 142,86 = 226,2
@@ -151,8 +201,6 @@ const mk = (eid, zc) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:
   assert.strictEqual(s.units.find((u) => u.name === "Infinite Fury").dormant, true);
   // E1: a Skill extra atrasa a contagem em 15% de 142,86 → 226,2 + 21,4 = 247,6
   near(acts(mk(1), "Infinite Fury")[0].av, 83.33 + 10000 / 70 + 0.15 * 10000 / 70, "E1"); assert(notes(mk(1), /contagem atrasada 15% \(E1\) · age em 247\.6 AV/).length === 1);
-  // inp.zoneHits (formato antigo) continua valendo para os golpes na Zona
-  const old = runM({ labels: { "0:1": "B", "0:2": "S" }, ultList: { "0:1": [{ slot: 0, at: 0 }] }, kits: [mkz(0)], zoneHits: { 0: 4 } }); assert.strictEqual(acts(old, "Mortenax")[1].tag, m[1].tag);
 }
 {
   // Energia: piso de 75% no início, acumula acima de 160 (até 240) e a Ult só gasta 160
@@ -166,40 +214,40 @@ const mk = (eid, zc) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:
 }
 {
   // Ult dentro da Zona = Tenax Per Ignem (mesma Energia): ataca, não cria outra contagem; sem Energia avisa
-  const s = runM({ labels: { "0:1": "B", "0:2": "B", "0:3": "B" }, kits: [mkz(0)], ultList: { "0:1": [{ slot: 0, at: 0 }], "0:2": [{ slot: 0, at: 0 }] }, base: 300, zoneCfg: { 0: { hits: 0 } } });
+  const s = runM({ labels: { "0:1": "B", "0:2": "B", "0:3": "B" }, kits: [mkz(0)], ultList: { "0:1": [{ slot: 0, at: 0 }], "0:2": [{ slot: 0, at: 0 }] }, base: 300 });
   assert(notes(s, /Zona ativa/).length === 1, "a Zona só é criada uma vez"); assert(notes(s, /Tenax Per Ignem/).length === 1); assert.strictEqual(s.ults.length, 2); assert(acts(s, "Infinite Fury").length <= 1);
   assert(notes(s, /Ult sem Energia suficiente/).length === 1, "a 2ª Ult sem Energia (160 de novo) avisa");
   const ten = acts(s, "Mortenax")[1]; assert.strictEqual(ten.tag.startsWith("Zona · Charge"), true, "Tenax conta como ataque dele: +1 Charge");
 }
 {
   // Charge: golpes sofridos na Zona (padrão do kit = 1 por ação inimiga) e só ataques; não conta fora da Zona; E2 cap 7; E6 uma vez por ação
-  const base = { labels: { "0:1": "B", "0:2": "B" }, ultList: { "0:1": [{ slot: 0, at: 0 }] } }, hits = (n, eid = 0, o) => acts(runM({ ...base, kits: [mkz(eid, o)], zoneCfg: { 0: { hits: n } } }), "Mortenax");
-  assert.strictEqual(hits(0)[1].tag, "Zona · Charge 3/9 · HP 80%", "0 golpes: Básico + DPS + Básico"); assert.strictEqual(acts(runM({ ...base, kits: [mkz(0)] }), "Mortenax")[1].tag, "Zona · Charge 4/9 · HP 80%", "padrão: +1 do chefe");
+  const base = { labels: { "0:1": "B", "0:2": "B" }, ultList: { "0:1": [{ slot: 0, at: 0 }] } }, hits = (n, eid = 0, o) => acts(runM({ ...base, kits: [mkz(eid, o)], eAtk: EA(n) }), "Mortenax");
+  assert.strictEqual(hits(0)[1].tag, "Zona · Charge 3/9 · HP 80%", "0 golpes: Básico + DPS + Básico"); assert.strictEqual(hits(1)[1].tag, "Zona · Charge 4/9 · HP 80%", "1 golpe do chefe: +1"); assert.strictEqual(hits(3)[1].tag, "Zona · Charge 6/9 · HP 80%", "3 golpes: +3");
   assert(acts(runM({ labels: { "0:1": "B" }, kits: [mkz(0)] }), "Mortenax").every((e) => !e.tag), "fora da Zona não há Charge nem HP perdido");
   const big = { labels: { "0:1": "B", "0:2": "S" }, ultList: base.ultList };
-  assert.strictEqual(notes(runM({ ...big, kits: [mkz(0)], zoneCfg: { 0: { hits: 4 } } }), /Charge 7\/7/).length, 0, "E0: 7 de Charge não dispara");
-  assert.strictEqual(notes(runM({ ...big, kits: [mkz(2)], zoneCfg: { 0: { hits: 4 } } }), /Charge 7\/7 \(ataque de aliado\)/).length, 1, "E2: com 7 de Charge a Skill extra sai");
+  assert.strictEqual(notes(runM({ ...big, kits: [mkz(0)], eAtk: EA(4) }), /Charge 7\/7/).length, 0, "E0: 7 de Charge não dispara");
+  assert.strictEqual(notes(runM({ ...big, kits: [mkz(2)], eAtk: EA(4) }), /Charge 7\/7 \(ataque de aliado\)/).length, 1, "E2: com 7 de Charge a Skill extra sai");
   // E6: gastar HP/sofrer dano dá +1 Charge, no máximo 1 por ação (3 golpes com dano na mesma ação inimiga = só +1)
-  const withE6 = (eid) => acts(runM({ labels: { "0:1": "B", "0:2": "B" }, ultList: base.ultList, kits: [mkz(eid, { cap: 99 })], zoneCfg: { 0: { hits: 3, dmg: 1 } } }), "Mortenax")[1].tag;
+  const withE6 = (eid) => acts(runM({ labels: { "0:1": "B", "0:2": "B" }, ultList: base.ultList, kits: [mkz(eid, { cap: 99 })], eAtk: EA(3), zoneCfg: { 0: { dmg: 1 } } }), "Mortenax")[1].tag;
   assert.strictEqual(withE6(0), "Zona · Charge 6/99 · HP 77%", "3 golpes + Básico + DPS + Básico (sem E6; Ult −20, 3 × 1%)");
   assert.strictEqual(withE6(6), "Zona · Charge 8/99 · HP 77%", "E6: +1 pela Ult (HP gasto) e +1 pelos golpes (1 por ação)");
-  assert.strictEqual(acts(runM({ ...base, kits: [mkz(6)], zoneCfg: { 0: { hits: 0 } } }), "Mortenax")[0].tag, "Zona · Charge 2/7 · HP 80%", "E6 (e E2): Ult +1, Básico +1; Charge máx. 7");
+  assert.strictEqual(acts(runM({ ...base, kits: [mkz(6)] }), "Mortenax")[0].tag, "Zona · Charge 2/7 · HP 80%", "E6 (e E2): Ult +1, Básico +1; Charge máx. 7");
 }
 {
   // HP: com 1 de HP a Skill fica indisponível; golpe fatal na Zona não derruba (Zona dispersa, 50% do HP); cura devolve HP e solta a Skill extra guardada
   const lab = { "0:1": "B", "0:2": "S", "0:3": "S", "0:4": "S" }, ul = { "0:1": [{ slot: 0, at: 0 }] };
   const fast = [{ ...MB(), spd: 200 }, DPS, BOSS];   // age a cada 50 AV: a 3ª ação ainda está dentro da Zona (a contagem age em 192,9)
-  const low = acts(runM({ units: fast, labels: lab, ultList: ul, kits: [mkz(0, { skillHp: 90 })], zoneCfg: { 0: { hits: 0 } } }), "Mortenax");
+  const low = acts(runM({ units: fast, labels: lab, ultList: ul, kits: [mkz(0, { skillHp: 90 })] }), "Mortenax");
   assert(/^Zona · Charge \d\/9 · HP 1$/.test(low[1].tag), "Skill gastou o resto do HP (nunca mata: vai a 1): " + low[1].tag); assert.strictEqual(low[2].blocked, "Skill indisponível com 1 de HP"); assert.strictEqual(low[2].short, true);
-  const fat = runM({ labels: { "0:1": "B", "0:2": "B", "0:3": "S" }, ultList: ul, kits: [mkz(0)], zoneCfg: { 0: { hits: 1, dmg: 60 } }, base: 300 });
+  const fat = runM({ labels: { "0:1": "B", "0:2": "B", "0:3": "S" }, ultList: ul, kits: [mkz(0)], eAtk: EA(1), zoneCfg: { 0: { dmg: 60 } }, base: 300 });
   assert(notes(fat, /golpe fatal — não cai: a Zona é dispersa, sai do Infinite Fury e recupera 50% do HP/).length === 1, "golpe fatal na Zona"); assert.strictEqual(acts(fat, "Infinite Fury").length, 0, "a contagem não age: a Zona já tinha acabado");
   assert(/HP 20%/.test(acts(fat, "Mortenax")[1].tag), "antes do golpe fatal: 80% − 60% = 20%: " + acts(fat, "Mortenax")[1].tag); assert(/HP 50%/.test(acts(fat, "Mortenax")[2].tag), "HP 50% depois do golpe fatal: " + acts(fat, "Mortenax")[2].tag);
-  const out = runM({ labels: { "0:1": "B", "0:2": "B" }, kits: [mkz(0)], zoneCfg: { 0: { hitsOut: 2, dmg: 60 } } }); assert(notes(out, /golpe fatal fora da Zona/).length >= 1, "fora da Zona ele cairia");
-  const dmgOut = acts(runM({ labels: { "0:1": "B", "0:2": "B" }, kits: [mkz(0)], zoneCfg: { 0: { hitsOut: 2, dmg: 5 } } }), "Mortenax")[1]; assert.strictEqual(dmgOut.tag, "Charge 0/9 · HP 90%", "fora da Zona os golpes só tiram HP");
+  const out = runM({ labels: { "0:1": "B", "0:2": "B" }, kits: [mkz(0)], eAtk: EA(2), zoneCfg: { 0: { dmg: 60 } } }); assert(notes(out, /golpe fatal fora da Zona/).length >= 1, "fora da Zona ele cairia");
+  const dmgOut = acts(runM({ labels: { "0:1": "B", "0:2": "B" }, kits: [mkz(0)], eAtk: EA(2), zoneCfg: { 0: { dmg: 5 } } }), "Mortenax")[1]; assert.strictEqual(dmgOut.tag, "Charge 0/9 · HP 90%", "fora da Zona os golpes só tiram HP");
   // 1 de HP + 9 de Charge: não solta a Skill extra; a cura do time devolve HP e ela sai
-  const k = mkz(0, { ultHp: 99.995, hits: 9 }), st = runM({ labels: { "0:1": "B", "0:2": "B" }, ultList: ul, kits: [k], zoneCfg: { 0: { heal: 10 } }, base: 200 });
+  const k = mkz(0, { ultHp: 99.995 }), st = runM({ labels: { "0:1": "B", "0:2": "B" }, ultList: ul, kits: [k], eAtk: EA(9), zoneCfg: { 0: { heal: 10 } }, base: 200 });
   const ex = notes(st, /usa a Skill uma vez extra/); assert.strictEqual(ex.length, 1, "só depois da cura"); near(ex[0].av, 153.85, "na ação do DPS que cura");
-  assert.strictEqual(notes(runM({ labels: { "0:1": "B", "0:2": "B" }, ultList: ul, kits: [mkz(0, { ultHp: 99.995, hits: 9 })], base: 200 }), /usa a Skill uma vez extra/).length, 0, "sem cura: com 1 de HP a Charge fica guardada");
+  assert.strictEqual(notes(runM({ labels: { "0:1": "B", "0:2": "B" }, ultList: ul, kits: [mkz(0, { ultHp: 99.995 })], eAtk: EA(9), base: 200 }), /usa a Skill uma vez extra/).length, 0, "sem cura: com 1 de HP a Charge fica guardada");
 }
 {
   // o solver e a SPD sobrescrita não quebram com a contagem dormente; contagem não herda a SPD do Mortenax
@@ -208,6 +256,8 @@ const mk = (eid, zc) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:
   assert.strictEqual(JSON.stringify(simulate(inp).ev), JSON.stringify(simulate(inp).ev), "determinístico");
 }
 
+// ataques inimigos aleatórios: lista “todas as ações” e específicas de cada inimigo, com alvos de qualquer slot (inclusive inexistente)
+const randAtk = (units, ri, pick, chance) => { const o = {}; units.filter((u) => u.k === 2).forEach((u) => { if (chance(0.7)) o[u.i + ":*"] = Array.from({ length: ri(1, 3) }, () => ({ t: pick(["st", "bl", "aoe"]), s: ri(0, 4) })); if (chance(0.4)) o[u.i + ":" + ri(1, 4)] = [{ t: pick(["st", "bl", "aoe"]), s: ri(0, 3) }]; }); return o; };
 // ── INVARIANTES em cenários aleatórios ───────────────────────────────────────────────────────────────────────────────────
 {
   let nA = 0, nM = 0;
@@ -219,7 +269,7 @@ const mk = (eid, zc) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:
     for (let e = 0; e < ri(1, 3); e++) units.push({ name: "E" + e, spd: ri(70, 160), k: 2, i: e, slot: 10 + e, S: 0 });
     const allies = units.filter((u) => u.k < 2).map((u) => u.slot), labels = {}, ultList = {};
     allies.forEach((s) => { for (let k = 1; k <= 9; k++) { const key = s + ":" + k; if (chance(0.75)) labels[key] = pick(["B", "S", "B"]); if (chance(0.12)) ultList[key] = [{ slot: pick(allies.filter((q) => kits.some((x) => x.slot === q))), at: pick([-1, 0, 9]) }]; } });
-    const inp = { units, rules: [], base: pick([200, 350, 500]), names: units.filter((u) => u.k < 2).map((u) => u.name), labels, ultList, kits, energy: { startPct: pick([0, 50, 100]), cfg: {} }, debuff: chance(0.7) ? { 1: pick(["B", "S", "BS", "U", "BSU", "F", "M", "BSUFM"]) } : {}, debuffAll: chance(0.2), zoneCfg: chance(0.7) ? { 0: { hits: ri(0, 4), hitsOut: ri(0, 2), dmg: pick([0, 5, 30, 70]), heal: pick([0, 10, 30]) } } : {} };
+    const inp = { units, rules: [], base: pick([200, 350, 500]), names: units.filter((u) => u.k < 2).map((u) => u.name), labels, ultList, kits, energy: { startPct: pick([0, 50, 100]), cfg: {} }, debuff: chance(0.7) ? { 1: pick(["B", "S", "BS", "U", "BSU", "F", "M", "BSUFM"]) } : {}, debuffAll: chance(0.2), zoneCfg: chance(0.7) ? { 0: { dmg: pick([0, 5, 30, 70]), heal: pick([0, 10, 30]) } } : {}, eAtk: randAtk(units, ri, pick, chance), hitEnergy: pick([0, 0, 5, 10]) };
     const s = simulate(inp), A = s.ev.filter((e) => !e.mark); let prev = -1; useA ? nA++ : nM++;
     A.forEach((e) => { assert(Number.isFinite(e.av), `seed ${seed}: AV não finito`); assert(e.av + 1e-9 >= prev, `seed ${seed}: AV regrediu`); prev = e.av; });
     s.ev.forEach((e) => { if (e.en !== undefined) assert(e.en >= 0 && e.en <= 240 + 1e-9, `seed ${seed}: Energia ${e.en}`); });

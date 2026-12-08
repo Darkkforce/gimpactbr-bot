@@ -13,6 +13,7 @@
 //     kit.startAdv (% de avanço do dono no início da luta) · kit.techDelay (% de atraso dos inimigos com a Técnica)
 //     inp.debuff?: { <slot do aliado>: "BSUFM" }  ataques do aliado que aplicam debuff — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito (alimentam o Slashed Dream do Acheron) · inp.debuffAll?: true = todo ataque do time aplica debuff (Hysilens, Silver Wolf E2…)
 //     inp.zoneCfg?: { <slot do Mortenax Blade>: { hits, hitsOut, dmg, heal } }  golpes sofridos por ação inimiga (na Zona / fora), dano por golpe e cura por ação de aliado (% do HP máx.)
+//     inp.eAtk?: { "<inimigo>:<nº da ação>" ou "<inimigo>:*": [{ t: "st"|"bl"|"aoe", s: slot do alvo }] }  ataques inimigos (Single / Blast = alvo + vizinhos / AoE = todos) · inp.hitEnergy?: Energia ganha por golpe sofrido (kit.energy.hit sobrepõe)
 //     kit.energy.cap (Energia que pode passar do máximo e fica guardada) · kit.energy.floor (fração mínima da Energia no início)
 //          stop?: (e) => bool — chamada a cada ação (e = linha do evento já registrada); true encerra a simulação ali (usado pelo solver para parar quando a condição já se decidiu)
 (function (root) {
@@ -130,8 +131,28 @@ function simulate(inp, opt) {
   // Contexto que as mecânicas recebem (ação de um personagem ou de uma unidade com act). f = campos próprios da ação (L, n, kit, d…)
   const mkX = (a, e, f) => {
     const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex, sink, kind) => attack(s, tg, ex || 0, 1, X, sink, kind), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s],
-      inp, insts: (key) => insts.filter((q) => q.m.key === key), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
+      inp, insts: (key) => insts.filter((q) => q.m.key === key), hooked: (h) => hooks(h), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
     return Object.assign(X, f);
+  };
+  // Ação de inimigo: inp.eAtk["<inimigo>:<ação>" ou "<inimigo>:*"] = [{ t: "st" | "bl" | "aoe", s: slot do alvo }]. Single atinge o alvo; Blast o alvo e os vizinhos (na ordem dos aliados); AoE todos os aliados.
+  // Cada aliado atingido: Energia por golpe (kit.energy.hit ou inp.hitEnergy, com ERR), gancho `hit` do kit dele (X.target, X.etype) e `anyHit` para todas as mecânicas. e.atk = texto para a tela.
+  const enemyTurn = (a, e) => {
+    const E = inp.eAtk || {}, list = [...(E[a.i + ":*"] || []), ...(E[a.i + ":" + a.n] || [])];
+    if (!list.length && !hooks("enemyAct").length) return;
+    const X = mkX(a, e, {}); curX = X; curA = null; phase = "Ação"; runAll("enemyAct", X);   // enemyAct: o inimigo agiu (sem saber em quem)
+    if (!list.length) return;
+    const al = U.filter((u) => u.k < 2).sort((p, q) => p.slot - q.slot), TN = { st: "Single", bl: "Blast", aoe: "AoE" }, txt = [];
+    list.forEach((atk) => {
+      const j = al.findIndex((u) => u.slot === Number(atk.s)), tgt = atk.t === "aoe" ? al : j < 0 ? null : atk.t === "bl" ? al.filter((_, q) => Math.abs(q - j) <= 1) : [al[j]];
+      if (!tgt) { note(e, `⚠ ${a.name}: ataque ${TN[atk.t] || atk.t} num alvo que não está no time (slot ${atk.s}) — ignorado`); return; }
+      txt.push(`${TN[atk.t] || atk.t}${atk.t === "aoe" ? "" : " em " + al[j].name}`);
+      tgt.forEach((u) => {
+        const en = ENG[u.slot], he = en ? (en.kit.energy.hit !== undefined ? en.kit.energy.hit : Number(inp.hitEnergy) || 0) : 0;
+        if (he > 0) gainEn(u.slot, he);
+        const XH = { ...X, target: u.slot, etype: atk.t }; runOwn("hit", u.slot, XH); runAll("anyHit", XH);
+      });
+    });
+    if (txt.length) e.atk = txt.join(" · ");
   };
   // Turno de uma unidade com mecânica própria (Mem): m.act(inst, X) decide o que ela faz. Não gasta SP nem usa rótulos.
   const unitAct = (a, e) => { const X = mkX(a, e, {}); curX = X; curA = null; phase = "Ação"; a.inst.m.act(a.inst, X); };
@@ -288,7 +309,7 @@ function simulate(inp, opt) {
     const pend = avEv.find((x) => !x.done && x.av < a.next - 1e-9 && x.av <= base + 1e-9);
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
-    const T = a.next, tied = tiedWith(U, a); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } if (a.inst) unitAct(a, e0); else spStep(a, e0); if (a.k === 2 && hooks("enemyAct").length) { const XE = mkX(a, e0, {}); curX = XE; curA = null; phase = "Ação"; runAll("enemyAct", XE); }   // enemyAct: ação de inimigo (golpes sofridos pelo Mortenax Blade na Zona)
+    const T = a.next, tied = tiedWith(U, a); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } if (a.inst) unitAct(a, e0); else spStep(a, e0); if (a.k === 2) enemyTurn(a, e0);   // ataques inimigos registrados na tela (inp.eAtk) e o gancho enemyAct
     phase = "Fim do turno"; afterBuffs(a, T);
     if (!a.dormant) a.next = T + 10000 / a.spd;   // dormente = saiu da luta nesta ação (derrotado): continua fora da fila
     if (a.mods.length) { const gone = tickMods(a); if (gone.length) { gone.forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); chg(a, T); } }

@@ -137,20 +137,49 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     $("ki_b1_S").checked = true; $("ki_b1_U").checked = true; $("ki_b1_F").checked = true; $("ki_b1_M").checked = true; fire($("ki_b1_S"), "change");
     assert.strictEqual(JSON.stringify(K.debuffMap()), '{"1":"SUFM"}', "ataque extra (F) e memoespírito (M) também"); const bi = w.buildInput(); assert(!bi.err, bi.err); assert.strictEqual(JSON.stringify(bi.debuff), '{"1":"SUFM"}');
     // salvar/restaurar guarda os debuffs
-    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.dz[1]), '["SUFM","","0","0","0","","",""]');
+    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.dz[1]), '["SUFM","0","0","0","",""]');
     $("ki_b1_S").checked = false; $("ki_b1_U").checked = false; $("ki_b1_F").checked = false; $("ki_b1_M").checked = false; w.restore(sn); assert($("ki_b1_S").checked && $("ki_b1_U").checked && $("ki_b1_F").checked && $("ki_b1_M").checked && !$("ki_b1_B").checked, "debuffs não voltaram");
     // EX1, cone e time debuffando sobrevivem a salvar/restaurar
-    $("ki_x0").value = "1"; $("ki_cs0").value = "1"; $("ki_td0").value = "1"; const sx = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sx.dz[0].slice(2, 5)), '["1","1","1"]'); $("ki_x0").value = "0"; $("ki_cs0").value = "0"; $("ki_td0").value = "0"; w.restore(sx);
+    $("ki_x0").value = "1"; $("ki_cs0").value = "1"; $("ki_td0").value = "1"; const sx = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sx.dz[0].slice(1, 4)), '["1","1","1"]'); $("ki_x0").value = "0"; $("ki_cs0").value = "0"; $("ki_td0").value = "0"; w.restore(sx);
     assert.strictEqual($("ki_x0").value + $("ki_cs0").value + $("ki_td0").value, "111", "EX1/cone/time não voltaram"); $("ki_x0").value = "0"; $("ki_cs0").value = "0"; $("ki_td0").value = "0";
     // sem Acheron no time o campo some e o motor não recebe debuff
     set("nome", "Mortenax Blade"); fire($("ki_k0"), "change"); assert(/Kit aplicado: Mortenax Blade/.test($("ki_i0").textContent)); assert(!vis("ki_bw1"), "sem Acheron não há “Aplica debuff”"); assert.strictEqual(JSON.stringify(K.debuffMap()), "{}");
-    assert(vis("ki_zw0") && vis("ki_zow0") && vis("ki_zdw0") && vis("ki_zhw0") && !vis("ki_zw1"), "campos de golpes/dano/cura só no Mortenax"); assert(!vis("ki_xw0") && !vis("ki_csw0") && !vis("ki_tdw0"), "os campos do Acheron somem"); assert.strictEqual($("ki_z0").placeholder, "1"); assert.strictEqual($("ki_zo0").placeholder, "0");
-    $("ki_z0").value = "3"; fire($("ki_z0"), "change"); assert.strictEqual(JSON.stringify(K.zoneHits()), '{"0":3}'); assert.strictEqual(JSON.stringify(w.buildInput().zoneCfg), '{"0":{"hits":3}}');
-    $("ki_zo0").value = "1"; $("ki_zd0").value = "5"; $("ki_zh0").value = "2"; fire($("ki_zh0"), "change"); assert.strictEqual(JSON.stringify(K.zoneCfg()), '{"0":{"hits":3,"hitsOut":1,"dmg":5,"heal":2}}', "golpes, dano e cura chegam ao motor");
-    const sz = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify([sz.dz[0][1], sz.dz[0][5], sz.dz[0][6], sz.dz[0][7]]), '["3","1","5","2"]'); $("ki_zo0").value = ""; $("ki_zd0").value = ""; $("ki_zh0").value = ""; w.restore(sz); assert.strictEqual($("ki_zd0").value + "/" + $("ki_zh0").value + "/" + $("ki_zo0").value, "5/2/1"); $("ki_zo0").value = ""; $("ki_zd0").value = ""; $("ki_zh0").value = "";
-    const sn2 = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(sn2.dz[0][1], "3"); $("ki_z0").value = ""; w.restore(sn2); assert.strictEqual($("ki_z0").value, "3");
+    assert(/Do kit: já aplica debuff em Ult · na Zona todo ataque de aliado aplica debuff \(automático\)\./.test($("ki_bh0").textContent), "aviso do que o Mortenax já declara: " + $("ki_bh0").textContent);
+    assert(vis("ki_zdw0") && vis("ki_zhw0") && !vis("ki_zdw1"), "dano e cura só no Mortenax"); assert(!vis("ki_xw0") && !vis("ki_csw0") && !vis("ki_tdw0"), "os campos do Acheron somem"); assert.strictEqual($("ki_zw0"), null, "os campos de golpes sofridos foram removidos (agora são ataques registrados na linha do tempo)");
+    $("ki_zd0").value = "5"; $("ki_zh0").value = "2"; fire($("ki_zh0"), "change"); assert.strictEqual(JSON.stringify(K.zoneCfg()), '{"0":{"dmg":5,"heal":2}}', "dano e cura chegam ao motor"); assert.strictEqual(JSON.stringify(w.buildInput().zoneCfg), '{"0":{"dmg":5,"heal":2}}');
+    const sz = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify([sz.dz[0][4], sz.dz[0][5]]), '["5","2"]'); $("ki_zd0").value = ""; $("ki_zh0").value = ""; w.restore(sz); assert.strictEqual($("ki_zd0").value + "/" + $("ki_zh0").value, "5/2"); $("ki_zd0").value = ""; $("ki_zh0").value = "";
+    // setups antigos (8 campos por personagem, com golpes sofridos) ainda restauram: golpes ignorados, o resto vale
+    const old = JSON.parse(JSON.stringify(w.snap())); old.dz[0] = ["S", "3", "1", "1", "1", "1", "7", "4"]; w.restore(old); assert.strictEqual($("ki_zd0").value + "/" + $("ki_zh0").value, "7/4", "dano/cura do formato antigo"); assert($("ki_b0_S") === null || true); $("ki_zd0").value = ""; $("ki_zh0").value = "";
     assert(/Energia inicial 120\/160/.test($("ki_i0").textContent), "a Energia inicial mostra o piso de 75%: " + $("ki_i0").textContent);
     w.restore(before); w.render();
+  }
+
+  // 5i) ⚔ na linha do tempo: registrar ataques inimigos (Single / Blast / AoE e em quem) e Energia por golpe sofrido
+  {
+    const before = JSON.parse(JSON.stringify(w.snap())), K = w.HSRKits, row = () => $("sim").querySelector(".ea");
+    set("nome", "Mortenax Blade"); set("spd", "120"); set("ciclos", "3"); fill(al[0], "DPS", "130"); fire($("ki_k0"), "change");
+    w.restore({ ...w.snap(), l: { "0:1": "B", "1:1": "B" } }); w.render();
+    assert(row(), "as linhas de inimigo têm o botão ⚔"); assert.strictEqual(row().textContent, "⚔", "sem ataques: sem contador"); assert.strictEqual(JSON.stringify(K.eAtk()), "{}");
+    row().click(); let ed = $("sim").querySelector("tr.ed[data-ak]"); assert(ed, "o editor abriu"); assert(ed.querySelector(".at") && ed.querySelector(".as") && ed.querySelectorAll(".aadd").length === 2, "tipo, alvo e dois botões de adicionar");
+    assert.deepStrictEqual([...ed.querySelectorAll(".at option")].map((o) => o.value), ["st", "bl", "aoe"]); assert(/Single atinge o alvo/.test(ed.textContent));
+    // só esta ação: Blast no aliado 1 (DPS)
+    ed.querySelector(".at").value = "bl"; ed.querySelector(".as").value = "1"; ed.querySelector('.aadd[data-w="0"]').click();
+    assert.strictEqual(JSON.stringify(K.eAtk()), '{"0:1":[{"t":"bl","s":1}]}', "registrou na ação"); assert.strictEqual(JSON.stringify(w.buildInput().eAtk), '{"0:1":[{"t":"bl","s":1}]}', "o motor recebe");
+    ed = $("sim").querySelector("tr.ed[data-ak]"); assert(ed && /só esta ação · Blast em DPS/.test(ed.textContent), "o editor reabre com o ataque listado: " + (ed && ed.textContent)); assert(row().classList.contains("on") && row().textContent === "⚔1", "contador");
+    assert(/⚔ Blast em DPS/.test($("sim").textContent), "chip com o ataque na ação do inimigo");
+    // todas as ações do inimigo: AoE
+    ed.querySelector(".at").value = "aoe"; ed.querySelector('.aadd[data-w="1"]').click();
+    assert(K.eAtk()["0:*"] && K.eAtk()["0:*"][0].t === "aoe", "todas as ações"); const rows = [...$("sim").querySelectorAll(".ea")]; assert(rows.length >= 2 && rows.every((b) => /⚔/.test(b.textContent)), "todas as linhas do inimigo mostram o contador"); assert(rows.slice(1).every((b) => b.textContent === "⚔1"), "as outras ações só têm o AoE");
+    // aparece na simulação do motor (hits no Mortenax: Charge só com a Zona; aqui o ataque só precisa chegar)
+    const sim = w.LASTVIEW.sim, E = sim.ev.filter((e) => !e.mark && e.k === 2); assert(E.some((e) => /AoE/.test(e.atk || "")), "o inimigo ataca no motor: " + JSON.stringify(E.map((e) => e.atk)));
+    // salvar/restaurar guarda os ataques e a Energia por golpe
+    $("ki_he").value = "7"; fire($("ki_he"), "input"); assert.strictEqual(K.hitEnergy(), 7); assert.strictEqual(w.buildInput().hitEnergy, 7);
+    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.ea), JSON.stringify(K.eAtk())); assert.strictEqual(String(sn.en[6]), "7");
+    $("ki_he").value = ""; w.restore({ ...before, l: sn.l }); assert.strictEqual(JSON.stringify(K.eAtk()), "{}", "restaurar um setup sem ataques limpa"); w.restore(sn); assert.strictEqual(JSON.stringify(K.eAtk()), JSON.stringify(sn.ea)); assert.strictEqual($("ki_he").value, "7");
+    // remover: o × tira o ataque; sem ataques o contador some
+    w.render(); row().click(); ed = $("sim").querySelector("tr.ed[data-ak]"); while ($("sim").querySelector("tr.ed[data-ak] .arm")) $("sim").querySelector("tr.ed[data-ak] .arm").click();
+    assert.strictEqual(JSON.stringify(K.eAtk()), "{}", "× remove tudo"); assert.strictEqual(row().textContent, "⚔");
+    $("ki_he").value = ""; w.restore(before); w.render();
   }
 
   // 6) salvar/compartilhar: snapshot e restore ida e volta
