@@ -82,8 +82,8 @@ const base = (o = {}) => ({ units: [{ name: "TB", spd: 150, k: 0, i: 0, slot: 0,
 }
 // ataques inimigos registrados aparecem no setup e nos detalhes da ação do inimigo
 {
-  const v = view(base({ eAtk: { "0:*": [{ t: "bl", s: 1 }, { t: "aoe", s: 0 }], "0:2": [{ t: "st", s: 0 }] }, hitEnergy: 6 })), txt = parse(S.svg(v).svg).documentElement.textContent;
-  assert(txt.includes("Ataques inimigos registrados: 3 · Energia por golpe sofrido: 6"), "setup: " + txt.slice(0, 400)); assert(/ataca: Blast em Archer · AoE/.test(txt), "detalhes da ação do inimigo");
+  const v = view(base({ eAtk: { "0:*": [{ t: "bl", s: 1, e: 10 }, { t: "aoe", s: 0, e: 5 }], "0:2": [{ t: "st", s: 0, e: 10 }] } })), txt = parse(S.svg(v).svg).documentElement.textContent;
+  assert(txt.includes("Ataques inimigos registrados: 3 · Energia por golpe sofrido: 5, 10"), "setup: " + txt.slice(0, 400)); assert(/ataca: Blast em Archer \(\+10\) · AoE \(\+5\)/.test(txt), "detalhes da ação do inimigo");
   assert.strictEqual(S.extras({ atk: "Single em A · AoE" }), "ataca: Single em A · AoE");
   assert(!parse(S.svg(view(base())).svg).documentElement.textContent.includes("Ataques inimigos registrados"), "sem ataques: sem linha");
 }

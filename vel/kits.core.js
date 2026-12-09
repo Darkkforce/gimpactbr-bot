@@ -78,8 +78,8 @@ function validate(kits) {
     if (d.energy !== undefined) {   // Energia: { max (custo da Ult), B, S, U (energia ganha por ação), tech? (Técnica), start? (ao iniciar a batalha) } — ainda não usada pelo motor
       if (!isObj(d.energy)) bad(id, "energy precisa ser objeto { max, B, S, U }");
       else {
-        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor", "hit"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
-        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor", "hit"]);
+        Object.keys(d.energy).forEach((f) => { if (!["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor"].includes(f)) warn(id, `campo desconhecido em energy: \"${f}\"`); });
+        checkNums(id, "energy", d.energy, ["max", "B", "S", "U", "tech", "start", "ally", "fu", "joint", "cap", "floor"]);
         if (d.energy.cap !== undefined && num(d.energy.cap) && d.energy.cap < d.energy.max) bad(id, "energy.cap precisa ser ≥ energy.max"); if (d.energy.floor !== undefined && num(d.energy.floor) && !(d.energy.floor >= 0 && d.energy.floor <= 1)) bad(id, "energy.floor precisa estar entre 0 e 1");
         if (!(num(d.energy.max) && d.energy.max > 0)) bad(id, "energy.max precisa ser número > 0");
       }

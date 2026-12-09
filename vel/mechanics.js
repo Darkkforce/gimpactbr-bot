@@ -31,7 +31,8 @@
 //   skillBlock(inst, X)   true = o dono não pode usar a Skill agora (Mortenax Blade fora da Zona): a ação não acontece (e.short; escreva o motivo em X.e.blocked)
 //   enemyAct(inst, X)     um inimigo agiu (X.a = o inimigo), sem dizer em quem
 //   hit(inst, X)          o dono foi atingido por um ataque inimigo registrado na tela (X.a = o inimigo, X.target = slot, X.etype = st|bl|aoe): Charge e HP do Mortenax Blade
-//   anyHit(inst, X)       qualquer aliado foi atingido (X.target = quem)
+//   anyHit(inst, X)       qualquer aliado (ou memoespírito: X.memo = true, X.target = slot 20+dono) foi atingido
+//   memosprite: true      (campo da mecânica) a unidade dela é um memoespírito: pode ser alvo do ⚔ e a Energia do golpe vai para o dono
 //   teamDebuff(inst, X)   true = agora TODO ataque de aliado aplica debuff nos inimigos (Zona do Mortenax Blade; Silver Wolf E2). Quem acumula por debuff (Acheron) pergunta a todas as mecânicas
 //   hasUlt: true          a mecânica traz Ult que não usa Energia (pontos): a tela oferece “marcar Ult”
 //   act(inst, X)          turno de uma unidade declarada por `units` (X.a = a unidade): o que ela faz quando age. Sem rótulo, sem SP.
@@ -159,6 +160,7 @@ const memoEnter = (i, X) => {
 };
 register({
   key: "memo",
+  memosprite: true,   // a unidade "mem" pode ser alvo de ataque inimigo (⚔): a Energia do golpe vai para o dono
   resolve: (d) => ({ ...d.memo }),
   create: () => ({ on: false, charge: 0, acc: 0, ready: false, seen: false, epic: 0 }),
   units: (kit, slot) => [{ id: "mem", name: kit.memo.name, spd: kit.memo.spd, i: 10 + slot, slot: 20 + slot }],

@@ -13,7 +13,7 @@
 //     kit.startAdv (% de avanço do dono no início da luta) · kit.techDelay (% de atraso dos inimigos com a Técnica)
 //     inp.debuff?: { <slot do aliado>: "BSUFM" }  ataques do aliado que aplicam debuff — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito (alimentam o Slashed Dream do Acheron) · inp.debuffAll?: true = todo ataque do time aplica debuff (Hysilens, Silver Wolf E2…)
 //     inp.zoneCfg?: { <slot do Mortenax Blade>: { hits, hitsOut, dmg, heal } }  golpes sofridos por ação inimiga (na Zona / fora), dano por golpe e cura por ação de aliado (% do HP máx.)
-//     inp.eAtk?: { "<inimigo>:<nº da ação>" ou "<inimigo>:*": [{ t: "st"|"bl"|"aoe", s: slot do alvo }] }  ataques inimigos (Single / Blast = alvo + vizinhos / AoE = todos) · inp.hitEnergy?: Energia ganha por golpe sofrido (kit.energy.hit sobrepõe)
+//     inp.eAtk?: { "<inimigo>:<nº da ação>" ou "<inimigo>:*": [{ t: "st"|"bl"|"aoe", s: slot do alvo (aliado 0–3 ou memoespírito 20+dono), e?: Energia por aliado atingido (5/10/15/20/25; sem e = 0) }] }  ataques inimigos (Single / Blast = alvo + vizinhos / AoE = todos). Golpe no memoespírito dá a Energia ao dono (com ERR); AoE em dono + memoespírito conta 2 golpes
 //     kit.energy.cap (Energia que pode passar do máximo e fica guardada) · kit.energy.floor (fração mínima da Energia no início)
 //          stop?: (e) => bool — chamada a cada ação (e = linha do evento já registrada); true encerra a simulação ali (usado pelo solver para parar quando a condição já se decidiu)
 (function (root) {
@@ -134,22 +134,25 @@ function simulate(inp, opt) {
       inp, insts: (key) => insts.filter((q) => q.m.key === key), hooked: (h) => hooks(h), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
     return Object.assign(X, f);
   };
-  // Ação de inimigo: inp.eAtk["<inimigo>:<ação>" ou "<inimigo>:*"] = [{ t: "st" | "bl" | "aoe", s: slot do alvo }]. Single atinge o alvo; Blast o alvo e os vizinhos (na ordem dos aliados); AoE todos os aliados.
-  // Cada aliado atingido: Energia por golpe (kit.energy.hit ou inp.hitEnergy, com ERR), gancho `hit` do kit dele (X.target, X.etype) e `anyHit` para todas as mecânicas. e.atk = texto para a tela.
+  // Ação de inimigo: inp.eAtk["<inimigo>:<ação>" ou "<inimigo>:*"] = [{ t: "st" | "bl" | "aoe", s: slot do alvo, e: Energia por golpe }]. Single atinge o alvo; Blast o alvo e os vizinhos; AoE todo mundo em campo.
+  // Em campo = os aliados na ordem dos slots e, logo depois do dono, o memoespírito dele (mecânica com `memosprite: true`) quando está em campo.
+  // Cada atingido: Energia `e` (com ERR) para o aliado, ou para o DONO se foi o memoespírito (AoE pega os dois: 2 golpes); gancho `hit` do kit do aliado (X.target, X.etype) e `anyHit` para todas as mecânicas (X.memo = foi o memoespírito). e.atk = texto para a tela.
   const enemyTurn = (a, e) => {
     const E = inp.eAtk || {}, list = [...(E[a.i + ":*"] || []), ...(E[a.i + ":" + a.n] || [])];
     if (!list.length && !hooks("enemyAct").length) return;
     const X = mkX(a, e, {}); curX = X; curA = null; phase = "Ação"; runAll("enemyAct", X);   // enemyAct: o inimigo agiu (sem saber em quem)
     if (!list.length) return;
-    const al = U.filter((u) => u.k < 2).sort((p, q) => p.slot - q.slot), TN = { st: "Single", bl: "Blast", aoe: "AoE" }, txt = [];
+    const field = [];
+    U.filter((u) => u.k < 2).sort((p, q) => p.slot - q.slot).forEach((u) => { field.push(u); const m = U.find((x) => x.inst && x.inst.m.memosprite && x.inst.slot === u.slot && !x.dormant); if (m) field.push(m); });
+    const TN = { st: "Single", bl: "Blast", aoe: "AoE" }, txt = [];
     list.forEach((atk) => {
-      const j = al.findIndex((u) => u.slot === Number(atk.s)), tgt = atk.t === "aoe" ? al : j < 0 ? null : atk.t === "bl" ? al.filter((_, q) => Math.abs(q - j) <= 1) : [al[j]];
-      if (!tgt) { note(e, `⚠ ${a.name}: ataque ${TN[atk.t] || atk.t} num alvo que não está no time (slot ${atk.s}) — ignorado`); return; }
-      txt.push(`${TN[atk.t] || atk.t}${atk.t === "aoe" ? "" : " em " + al[j].name}`);
+      const j = field.findIndex((u) => u.slot === Number(atk.s)), tgt = atk.t === "aoe" ? field : j < 0 ? null : atk.t === "bl" ? field.filter((_, q) => Math.abs(q - j) <= 1) : [field[j]], he = Number(atk.e) > 0 ? Number(atk.e) : 0;
+      if (!tgt) { note(e, `⚠ ${a.name}: ataque ${TN[atk.t] || atk.t} num alvo que não está em campo (slot ${atk.s}) — ignorado`); return; }
+      txt.push(`${TN[atk.t] || atk.t}${atk.t === "aoe" ? "" : " em " + field[j].name}${he ? ` (+${he})` : ""}`);
       tgt.forEach((u) => {
-        const en = ENG[u.slot], he = en ? (en.kit.energy.hit !== undefined ? en.kit.energy.hit : Number(inp.hitEnergy) || 0) : 0;
-        if (he > 0) gainEn(u.slot, he);
-        const XH = { ...X, target: u.slot, etype: atk.t }; runOwn("hit", u.slot, XH); runAll("anyHit", XH);
+        const memo = u.k === 3, own = memo ? u.inst.slot : u.slot;
+        if (he) gainEn(own, he);
+        const XH = { ...X, target: u.slot, etype: atk.t, memo }; if (!memo) runOwn("hit", u.slot, XH); runAll("anyHit", XH);
       });
     });
     if (txt.length) e.atk = txt.join(" · ");

@@ -257,7 +257,7 @@ const mk = (eid) => runM({ labels: { "0:1": "B", "0:2": "S", "0:3": "S", "0:4": 
 }
 
 // ataques inimigos aleatórios: lista “todas as ações” e específicas de cada inimigo, com alvos de qualquer slot (inclusive inexistente)
-const randAtk = (units, ri, pick, chance) => { const o = {}; units.filter((u) => u.k === 2).forEach((u) => { if (chance(0.7)) o[u.i + ":*"] = Array.from({ length: ri(1, 3) }, () => ({ t: pick(["st", "bl", "aoe"]), s: ri(0, 4) })); if (chance(0.4)) o[u.i + ":" + ri(1, 4)] = [{ t: pick(["st", "bl", "aoe"]), s: ri(0, 3) }]; }); return o; };
+const randAtk = (units, ri, pick, chance) => { const o = {}; units.filter((u) => u.k === 2).forEach((u) => { if (chance(0.7)) o[u.i + ":*"] = Array.from({ length: ri(1, 3) }, () => ({ t: pick(["st", "bl", "aoe"]), s: pick([0, 1, 2, 3, 4, 20]), e: pick([0, 5, 10, 15, 20, 25]) })); if (chance(0.4)) o[u.i + ":" + ri(1, 4)] = [{ t: pick(["st", "bl", "aoe"]), s: pick([0, 1, 2, 3, 20]), e: pick([0, 5, 10, 25]) }]; }); return o; };
 // ── INVARIANTES em cenários aleatórios ───────────────────────────────────────────────────────────────────────────────────
 {
   let nA = 0, nM = 0;
@@ -269,7 +269,7 @@ const randAtk = (units, ri, pick, chance) => { const o = {}; units.filter((u) =>
     for (let e = 0; e < ri(1, 3); e++) units.push({ name: "E" + e, spd: ri(70, 160), k: 2, i: e, slot: 10 + e, S: 0 });
     const allies = units.filter((u) => u.k < 2).map((u) => u.slot), labels = {}, ultList = {};
     allies.forEach((s) => { for (let k = 1; k <= 9; k++) { const key = s + ":" + k; if (chance(0.75)) labels[key] = pick(["B", "S", "B"]); if (chance(0.12)) ultList[key] = [{ slot: pick(allies.filter((q) => kits.some((x) => x.slot === q))), at: pick([-1, 0, 9]) }]; } });
-    const inp = { units, rules: [], base: pick([200, 350, 500]), names: units.filter((u) => u.k < 2).map((u) => u.name), labels, ultList, kits, energy: { startPct: pick([0, 50, 100]), cfg: {} }, debuff: chance(0.7) ? { 1: pick(["B", "S", "BS", "U", "BSU", "F", "M", "BSUFM"]) } : {}, debuffAll: chance(0.2), zoneCfg: chance(0.7) ? { 0: { dmg: pick([0, 5, 30, 70]), heal: pick([0, 10, 30]) } } : {}, eAtk: randAtk(units, ri, pick, chance), hitEnergy: pick([0, 0, 5, 10]) };
+    const inp = { units, rules: [], base: pick([200, 350, 500]), names: units.filter((u) => u.k < 2).map((u) => u.name), labels, ultList, kits, energy: { startPct: pick([0, 50, 100]), cfg: {} }, debuff: chance(0.7) ? { 1: pick(["B", "S", "BS", "U", "BSU", "F", "M", "BSUFM"]) } : {}, debuffAll: chance(0.2), zoneCfg: chance(0.7) ? { 0: { dmg: pick([0, 5, 30, 70]), heal: pick([0, 10, 30]) } } : {}, eAtk: randAtk(units, ri, pick, chance) };
     const s = simulate(inp), A = s.ev.filter((e) => !e.mark); let prev = -1; useA ? nA++ : nM++;
     A.forEach((e) => { assert(Number.isFinite(e.av), `seed ${seed}: AV não finito`); assert(e.av + 1e-9 >= prev, `seed ${seed}: AV regrediu`); prev = e.av; });
     s.ev.forEach((e) => { if (e.en !== undefined) assert(e.en >= 0 && e.en <= 240 + 1e-9, `seed ${seed}: Energia ${e.en}`); });

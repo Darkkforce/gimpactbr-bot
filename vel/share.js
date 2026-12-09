@@ -42,7 +42,7 @@ function settings(v) {
   if (v.fw && v.fw.length) L.push(`Avanços digitados: ${v.fw.slice(0, 10).map((f) => f + "%").join(", ")}${v.fw.length > 10 ? ", …" : ""}`);
   if (v.S) L.push(`Avanço no início (foco): +${v.S}%`);
   if (inp.tieBreak === "enemyFirst") L.push("Empate de AV: o inimigo age primeiro");
-  const nEa = Object.values(inp.eAtk || {}).reduce((q, l) => q + l.length, 0); if (nEa) L.push(`Ataques inimigos registrados: ${nEa}${inp.hitEnergy > 0 ? ` · Energia por golpe sofrido: ${inp.hitEnergy}` : ""}`);
+  const eaAll = Object.values(inp.eAtk || {}).flat(), eaEn = [...new Set(eaAll.map((x) => Number(x.e) || 0).filter((x) => x > 0))].sort((p, q) => p - q); if (eaAll.length) L.push(`Ataques inimigos registrados: ${eaAll.length}${eaEn.length ? ` · Energia por golpe sofrido: ${eaEn.join(", ")}` : ""}`);
   Object.keys(inp.memoTarget || {}).forEach((o) => L.push(`Apoio do Mem de ${nm(o)}: avança ${nm(inp.memoTarget[o])}`));
   Object.keys(inp.memoGone || {}).forEach((o) => L.push(`Mem de ${nm(o)} some após a ação ${inp.memoGone[o]} dele`));
   Object.keys(inp.skillAdv || {}).forEach((o) => { if (inp.skillAdv[o] !== "" && inp.skillAdv[o] !== undefined) L.push(`Skill de ${nm(o)} avança ${nm(inp.skillAdv[o])}`); });

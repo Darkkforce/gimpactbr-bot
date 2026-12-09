@@ -154,32 +154,34 @@ const vc = new VirtualConsole(); vc.on("jsdomError", (e) => errors.push(e.messag
     w.restore(before); w.render();
   }
 
-  // 5i) ⚔ na linha do tempo: registrar ataques inimigos (Single / Blast / AoE e em quem) e Energia por golpe sofrido
+  // 5i) ⚔ na linha do tempo: registrar ataques inimigos (Single / Blast / AoE, em quem e a Energia de cada golpe)
   {
     const before = JSON.parse(JSON.stringify(w.snap())), K = w.HSRKits, row = () => $("sim").querySelector(".ea");
     set("nome", "Mortenax Blade"); set("spd", "120"); set("ciclos", "3"); fill(al[0], "DPS", "130"); fire($("ki_k0"), "change");
     w.restore({ ...w.snap(), l: { "0:1": "B", "1:1": "B" } }); w.render();
     assert(row(), "as linhas de inimigo têm o botão ⚔"); assert.strictEqual(row().textContent, "⚔", "sem ataques: sem contador"); assert.strictEqual(JSON.stringify(K.eAtk()), "{}");
-    row().click(); let ed = $("sim").querySelector("tr.ed[data-ak]"); assert(ed, "o editor abriu"); assert(ed.querySelector(".at") && ed.querySelector(".as") && ed.querySelectorAll(".aadd").length === 2, "tipo, alvo e dois botões de adicionar");
+    row().click(); let ed = $("sim").querySelector("tr.ed[data-ak]"); assert(ed, "o editor abriu"); assert(ed.querySelector(".at") && ed.querySelector(".as") && ed.querySelector(".ae") && ed.querySelectorAll(".aadd").length === 2, "tipo, alvo, Energia e dois botões de adicionar");
+    assert.deepStrictEqual([...ed.querySelectorAll(".ape")].map((b) => b.dataset.v), ["0", "5", "10", "15", "20", "25"], "atalhos de Energia"); assert.strictEqual(ed.querySelector(".ae").value, "10", "Energia inicial do 1º ataque"); assert(!$("ki_he"), "o campo global de Energia por golpe saiu do card de Kits");
     assert.deepStrictEqual([...ed.querySelectorAll(".at option")].map((o) => o.value), ["st", "bl", "aoe"]); assert(/Single atinge o alvo/.test(ed.textContent));
     // só esta ação: Blast no aliado 1 (DPS)
-    ed.querySelector(".at").value = "bl"; ed.querySelector(".as").value = "1"; ed.querySelector('.aadd[data-w="0"]').click();
-    assert.strictEqual(JSON.stringify(K.eAtk()), '{"0:1":[{"t":"bl","s":1}]}', "registrou na ação"); assert.strictEqual(JSON.stringify(w.buildInput().eAtk), '{"0:1":[{"t":"bl","s":1}]}', "o motor recebe");
-    ed = $("sim").querySelector("tr.ed[data-ak]"); assert(ed && /só esta ação · Blast em DPS/.test(ed.textContent), "o editor reabre com o ataque listado: " + (ed && ed.textContent)); assert(row().classList.contains("on") && row().textContent === "⚔1", "contador");
-    assert(/⚔ Blast em DPS/.test($("sim").textContent), "chip com o ataque na ação do inimigo");
+    ed.querySelector(".at").value = "bl"; ed.querySelector(".as").value = "1"; ed.querySelector('.ape[data-v="15"]').click(); assert.strictEqual(ed.querySelector(".ae").value, "15", "o atalho preenche a Energia"); ed.querySelector('.aadd[data-w="0"]').click();
+    assert.strictEqual(JSON.stringify(K.eAtk()), '{"0:1":[{"t":"bl","s":1,"e":15}]}', "registrou na ação, com a Energia"); assert.strictEqual(JSON.stringify(w.buildInput().eAtk), '{"0:1":[{"t":"bl","s":1,"e":15}]}', "o motor recebe");
+    ed = $("sim").querySelector("tr.ed[data-ak]"); assert(ed && /só esta ação · Blast em DPS · \+15 Energia/.test(ed.textContent), "o editor reabre com o ataque listado: " + (ed && ed.textContent)); assert(row().classList.contains("on") && row().textContent === "⚔1", "contador");
+    assert(/⚔ Blast em DPS \(\+15\)/.test($("sim").textContent), "chip com o ataque e a Energia na ação do inimigo"); assert.strictEqual($("sim").querySelector("tr.ed[data-ak] .ae").value, "15", "a última Energia vira a próxima");
     // todas as ações do inimigo: AoE
     ed.querySelector(".at").value = "aoe"; ed.querySelector('.aadd[data-w="1"]').click();
     assert(K.eAtk()["0:*"] && K.eAtk()["0:*"][0].t === "aoe", "todas as ações"); const rows = [...$("sim").querySelectorAll(".ea")]; assert(rows.length >= 2 && rows.every((b) => /⚔/.test(b.textContent)), "todas as linhas do inimigo mostram o contador"); assert(rows.slice(1).every((b) => b.textContent === "⚔1"), "as outras ações só têm o AoE");
     // aparece na simulação do motor (hits no Mortenax: Charge só com a Zona; aqui o ataque só precisa chegar)
     const sim = w.LASTVIEW.sim, E = sim.ev.filter((e) => !e.mark && e.k === 2); assert(E.some((e) => /AoE/.test(e.atk || "")), "o inimigo ataca no motor: " + JSON.stringify(E.map((e) => e.atk)));
-    // salvar/restaurar guarda os ataques e a Energia por golpe
-    $("ki_he").value = "7"; fire($("ki_he"), "input"); assert.strictEqual(K.hitEnergy(), 7); assert.strictEqual(w.buildInput().hitEnergy, 7);
-    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.ea), JSON.stringify(K.eAtk())); assert.strictEqual(String(sn.en[6]), "7");
-    $("ki_he").value = ""; w.restore({ ...before, l: sn.l }); assert.strictEqual(JSON.stringify(K.eAtk()), "{}", "restaurar um setup sem ataques limpa"); w.restore(sn); assert.strictEqual(JSON.stringify(K.eAtk()), JSON.stringify(sn.ea)); assert.strictEqual($("ki_he").value, "7");
+    // salvar/restaurar guarda os ataques (com a Energia de cada um); setups antigos com a Energia global passam o valor aos ataques sem Energia
+    const sn = JSON.parse(JSON.stringify(w.snap())); assert.strictEqual(JSON.stringify(sn.ea), JSON.stringify(K.eAtk())); assert(sn.ea["0:1"][0].e === 15 && sn.en.length === 6, "snapshot: Energia no ataque, sem o campo global");
+    w.restore({ ...before, l: sn.l }); assert.strictEqual(JSON.stringify(K.eAtk()), "{}", "restaurar um setup sem ataques limpa"); w.restore(sn); assert.strictEqual(JSON.stringify(K.eAtk()), JSON.stringify(sn.ea));
+    const old = JSON.parse(JSON.stringify(sn)); old.ea = { "0:1": [{ t: "st", s: 0 }, { t: "aoe", s: 0, e: 5 }] }; old.en = [...old.en, "7"]; w.restore(old); assert.strictEqual(JSON.stringify(K.eAtk()), '{"0:1":[{"t":"st","s":0,"e":7},{"t":"aoe","s":0,"e":5}]}', "Energia global antiga vira a Energia dos ataques sem valor");
+    w.restore(sn);
     // remover: o × tira o ataque; sem ataques o contador some
     w.render(); row().click(); ed = $("sim").querySelector("tr.ed[data-ak]"); while ($("sim").querySelector("tr.ed[data-ak] .arm")) $("sim").querySelector("tr.ed[data-ak] .arm").click();
     assert.strictEqual(JSON.stringify(K.eAtk()), "{}", "× remove tudo"); assert.strictEqual(row().textContent, "⚔");
-    $("ki_he").value = ""; w.restore(before); w.render();
+    w.restore(before); w.render();
   }
 
   // 6) salvar/compartilhar: snapshot e restore ida e volta
