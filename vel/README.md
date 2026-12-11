@@ -67,7 +67,7 @@ cd vel && npm install && npm test
 - **Interface:** SP / 💎 / 🔋 como chips, rótulos por extenso, faixa colorida por unidade, cards por personagem no card Kits, foco visível e alvos de toque maiores no celular.
 - **Ataques e alvos:** cada ação do kit tem `tg` (`st` 1 alvo · `blast` até 3 · `aoe` todos). A Energia da Tribbie (`energy.ally`, 1,5 por alvo atingido) conta os inimigos preenchidos na tela (sem inimigo = 1); Skill ×N conta cada uso; a Skill aprimorada da Rin conta todos os inimigos + 1 por repetição (Gem).
 - **Ataque extra do Archer:** qualquer ataque de outro aliado o ativa: Básico/Skill/Ult do turno, **ataque conjunto Rin + Archer**, Ult marcada pelo ⚡ e o ataque extra da Tribbie. Ganchos novos: `allyAttack` (mecânicas reagem a ataques de aliado) e `X.attack(slot, tg)`. Efeito: o conjunto passa a dar +1 SP extra (golden regravado: só as 32 mudanças esperadas, comprovado desligando essa linha).
-- **DDD / Eagle na Ult:** por personagem (card Kits) há “Cone de Luz (DDD)” (S1–S5: 16–24%, avança **todos** os aliados) e “Relíquia (Eagle)” (25%, avança só quem usou); somam-se em quem usou. O motor recebe `inp.ultAdv = { slot: { all, self } }` e aplica o avanço **na hora da Ult** (⚡ ou turno próprio). Os avanços ficam numa fila e valem quando a ação em curso termina — assim quem está agindo (ex.: o Archer, com a Ult da Sparkle depois da 1ª flecha) também avança. Não precisa mais de regra manual.
+- **DDD / Eagle na Ult:** por personagem (card Kits) há a lista **Cone de Luz** (ver “Light Cones e Caminho”; o DDD, S1–S5: 16–24%, avança **todos** os aliados) e “Relíquia (Eagle)” (25%, avança só quem usou); somam-se em quem usou. O motor recebe `inp.ultAdv = { slot: { all, self } }` e aplica o avanço **na hora da Ult** (⚡ ou turno próprio). Os avanços ficam numa fila e valem quando a ação em curso termina — assim quem está agindo (ex.: o Archer, com a Ult da Sparkle depois da 1ª flecha) também avança. Não precisa mais de regra manual.
 - **Skill da Sparkle:** `S.adv: { pct: 50 }` no kit + campo “Skill avança” (aliado alvo; nela mesma não avança) → `inp.skillAdv = { slot: alvo }`.
 - **Layout:** a partir de 980 px de largura a tela vira duas colunas: entradas à esquerda e a simulação (ordem das ações, energia, tabela) num card fixo à direita, com rolagem própria até o fim da tela. Abaixo disso nada muda.
 - **Pill de buffs:** cada linha de ação mostra um pill `◈ 6` (vermelho com `N⌛` quando algum acaba no próximo turno de quem o tem). Passe o mouse (desktop) ou toque (celular) para abrir o popover com **todos** os buffs ativos depois daquela ação, agrupados por quem os tem, com ícone, dono, turnos restantes, “início” (contagem no início do turno) e “último”. Esc ou toque fora fecha. O snapshot é `ev.buffs = [{ n, ic, l, h (quem tem), o (de quem veio), t }]` e inclui SPD com duração de todas as unidades. Novos gatilhos de buff: `on: "sp"` (aliado que gasta ou recupera SP; `who: "actor"`), `on: "gain"` (time ganhou SP, com `minSp`), `who: "enemy"` (alvo = 1º inimigo da lista) e `quiet` (renovação silenciosa). Cadastrados: Rin (CRIT DMG +70% 2 turnos em quem gasta/recupera SP; a Ult que devolve SP vale para todos), Archer (CRIT DMG +120% 1 turno com SP ≥ 4; Fraqueza Quântica 2 turnos no alvo da Ult). Não modelada: Figment da Sparkle (empilha por SP gasto).
@@ -125,9 +125,75 @@ Cada ação de inimigo na linha do tempo tem um botão **⚔**: abre um editor p
 - **Quem usa os golpes:** o Mortenax Blade (Charge, HP e golpe fatal) e a Energia de qualquer kit com Energia.
 - Setups antigos: o campo global "Energia por golpe sofrido" saiu; ao restaurar, o valor dele vira a Energia dos ataques registrados que ainda não têm uma. Os "golpes sofridos" do Mortenax de antes continuam ignorados (registre os ataques).
 
-### Light Cones e Caminho
+### Times prontos
 
-Cada kit tem `path` (Destruction, Hunt, Erudition, Harmony, Nihility, Preservation, Abundance, Remembrance, Elation). Cones modelados (`LC` em `kits.core.js`): **DDD** (Harmonia) e **Along the Passing Shore** (Nihility, efeito no Acheron). O **DDD** é um Light Cone da Harmonia: o campo **Cone de Luz (DDD)** só aparece para kits de Harmonia (Sparkle, Tribbie) e, ao trocar o kit para outro Caminho, o valor é zerado (e `HSRKits.ultAdv()` o ignora). Sem kit não há como saber o Caminho, então o campo continua oculto (os campos de Ult só existem para quem tem kit). O **Eagle** é um conjunto de relíquias e vale para qualquer personagem. Novos Light Cones: acrescente em `LC` (`kits.core.js`). O `extract-kit` já imprime o `path` e avisa quando `max_sp` é custo em pontos (como no Acheron).
+O card **📋 Times prontos** (no topo, antes do Personagem foco; dados em `presets.js`) monta um time conhecido com um toque: os personagens, a relíquia **Eagle** (set de vento) e o Light Cone de quem usa (hoje o **DDD**). Hoje há dois: **Archer · Rin · Sparkle · Tribbie** (Sparkle e Tribbie com Eagle + DDD S5) e **Acheron · Mortenax Blade · Tribbie · Desbravador da Recordação** (todos com Eagle, Tribbie com DDD S5).
+
+- **Não vem SPD nem linha do tempo:** você digita a SPD de cada um. A SPD de quem já estava no time com o mesmo nome é mantida; o foco novo começa sem SPD.
+- Aplicar troca o time atual e põe os kits, a Energia, os ataques ⚔ e os buffs no padrão. Modo, ciclos, empate de AV e inimigos não mudam.
+- Para criar outro time, acrescente um item em `PRESETS` (`n`, `eagle: 1`, `lc: "<id do cone>"`, `ls: 1..5`). O nome precisa ser reconhecido pelo Auto dos kits (`test/presets.test.js` confere).
+
+### Hyacine e Castorice (extraídas com `tools/extract-kit.js`)
+
+Fonte: dataset + `tools/wiki/hyacine.txt` e `tools/wiki/castorice.txt` (`node tools/extract-kit.js castorice,hyacine --wiki-dir tools/wiki --diff`; dataset e wiki concordam em Energia e SP). Os dois são do Caminho da Recordação, que ainda não tem cone cadastrado.
+
+- **Hyacine** (Energia 140): Básico +1 SP / +20 de Energia; Skill −1 SP / +30; Ult +5. Mecânica `soar` (`kit.soar = { first, each, rain, rc, back }`) modela a **Little Ica** (SPD 0, fora da ordem de ações, então é só um estado):
+  - **Soar, Unto the Sunlight**: ao invocar a Little Ica (Skill ou Ult), +15 de Energia e, na 1ª invocação da luta, +30 (45 no total). Com ela em campo, novas Skill/Ult não regeneram.
+  - **After Rain** (Ult): 3 turnos da Hyacine, −1 no início de cada turno dela. Ult dada no turno dela (depois do início) cobre o turno atual + 2; dada antes do início ou no turno de outro aliado cobre 2 turnos dela.
+  - **Turno extra da Little Ica**: com After Rain e ela em campo, depois de cada Básico, Skill ou Ult da Hyacine a Little Ica usa **Rainclouds, Time to Go!** (ataque em todos, conta como ataque de memoespírito para Archer/Tribbie etc.) e a Hyacine ganha +5 de Energia (suposição: vai para a dona, como no Mem).
+  - **Fall, Then Take Wing**: no card, o campo **Little Ica some após a ação nº (da dona)** diz quando ela é derrotada (vazio = nunca). A Hyacine avança 30% e a próxima Skill/Ult invoca de novo (+15 de Energia, sem o +30). Só uma saída por luta.
+  - Não modelados: HP da Little Ica e a cura que ela gasta (por isso a saída é informada à mão), tally de cura e dano do Rainclouds, E1/E2/E6, Técnica.
+- **Castorice** (sem Energia): Básico +1 SP; Skill e Boneclaw **não gastam SP** (gastam HP dos aliados). Mecânica `nb` (`kit.nb`) modela o **Newbud**, a **Ult** e o **Netherwing** (detalhes abaixo). Não modelados: cura/Mooncocoon, dano e Territory, SPD +40% com HP ≥ 50% (use o buff manual de SPD).
+
+#### Castorice: Newbud, Ult e Netherwing
+
+- **Newbud** = HP que os aliados perderam (acumula até o máx. = 5,3125 × nível² → 34000 no nível 80; vazio no campo "Newbud máx." usa o do kit). A **Skill** gasta 30% (Boneclaw: 40%) do HP **atual** de cada aliado, nunca abaixo de 1. Todo golpe inimigo que atinge um aliado também rende Newbud.
+- **Dois modos** (seletor *Newbud* no card da Castorice):
+  1. **Por HP e dano (⚔)**: usa o **HP** e a **DEF** de cada personagem (campos novos no card, aparecem quando há uma Castorice no time) e o **dano por golpe** registrado em cada ataque inimigo no editor ⚔ (campo *Dano por golpe, antes da DEF*; vazio/0 = o golpe não conta). Perda = dano × (1 − DEF ÷ (DEF + 200 + 10 × nível do inimigo)), limitada ao HP atual. O **Nível do inimigo** (padrão 80) fica no mesmo editor.
+  2. **Manual**: sem HP/DEF/dano; cada Skill rende "% por Skill" (padrão 30/40) e cada golpe sofrido "% por golpe" (padrão 8) do Newbud máx.
+- **Ult**: avisa se o Newbud não estiver cheio, zera o Newbud e invoca o **Netherwing** (SPD 165, entra com 100% de avanço, HP = Newbud máx., 3 turnos). Em cada turno ele usa **Breath Scorches** (campo *Casts / turno*, padrão 1; cada uso gasta 25% do HP máx. dele); com HP ≤ 25% faz o Wings Sweep e sai. Enquanto está em campo o HP perdido pelos aliados vira HP do Netherwing (não gera Newbud). Quando sai, o Newbud recomeça do zero.
+- **Boneclaw = Joint Attack**: com o Netherwing em campo a Skill vira AoE e o Netherwing também ataca em todos os inimigos (conta como ataque de memoespírito para Archer/Tribbie etc.).
+- **Técnica** (seletor Técnica = Sim): o Netherwing entra no início da luta (avança 100%, age em AV 0) com HP = 50% do Newbud máx., e a Técnica gasta 40% do HP atual dos aliados (vira HP dele). No modo manual conta como uma Skill. Não modelado: o Newbud 30% quando a Técnica não consegue invocar.
+- **E2 (Ardent Will)**: ao invocar o Netherwing (Ult ou Técnica) ela ganha 2 pilhas; cada Breath Scorches que usa uma pilha não gasta HP do Netherwing e adianta a Castorice em 100%. Não modelado: o Newbud +30% na próxima Boneclaw.
+- HP, DEF e nível do inimigo só valem com Castorice no time; ficam no snapshot/link (`nbc`, `sh`, `el`). Setups antigos abrem com tudo vazio.
+- Testes: `test/remembrance.test.js`, `test/castorice.test.js`.
+
+### Light Cones e Caminho (lista de cones)
+
+Cada kit tem `path` (Destruction, Hunt, Erudition, Harmony, Nihility, Preservation, Abundance, Remembrance, Elation). No card de Kits, cada personagem com kit tem a lista **Cone de Luz** (e, quando o cone tem sobreposição, o seletor **Superposição**). A lista mostra só os cones do **Caminho** dele; Caminho sem nenhum cone cadastrado mostra a lista desativada com “nenhum cone cadastrado (Caminho)”. Ao trocar o kit para outro Caminho, o cone sai. O **Eagle** é relíquia, não cone, e continua num seletor à parte (vale para qualquer personagem).
+
+Cones cadastrados (`LC` em `kits.core.js`, na ordem da lista). Valores S1 e S5 conferidos em keqingmains/zilliongamer; S2–S4 pela tabela da fonte ou interpolação linear. Energia de cone é **fixa (não usa ERR)**.
+
+| id | Cone | Caminho | Efeito modelado |
+|---|---|---|---|
+| `ddd` | Dance! Dance! Dance! | Harmonia | S1–S5 = 16–24%: na Ult do portador avança a ação de **todos** os aliados |
+| `mop` | Memories of the Past | Harmonia | +4 a +8 de Energia quando o portador ataca, 1×/turno (precisa de Energia) |
+| `cogs` | Meshing Cogs | Harmonia | +4 a +8 quando o portador ataca **ou é atingido** (use o ⚔), 1×/turno |
+| `mediation` | Mediation | Harmonia | +12 a +20 de SPD em todos os aliados no início da luta, por 1 turno (a 1ª ação de cada um) |
+| `pastself` | Past Self in Mirror | Harmonia | +10 a +20 de Energia em todos os aliados no início da luta (o SP por Quebra ≥ 150% não entra) |
+| `bbio` | But the Battle Isn't Over | Harmonia | +10% a +18% de ERR do portador (o SP da Ult em aliado e o bônus de dano **não** entram: texto ambíguo nas fontes) |
+| `shore` | Along the Passing Shore | Inexistência | Básico, Skill e Follow-Up aplicam Mirage Fizzle (debuff → ponto externo do Acheron); só para quem tem o ajuste `lcFx.shore` |
+| `tut` | Before the Tutorial Mission Starts | Inexistência | +4 a +8 de Energia quando o portador ataca com DEF− ativo (veja abaixo) |
+| `mwc` | Make the World Clamor | Erudição | +20 a +32 de Energia na entrada da luta (o bônus de dano da Ult não entra) |
+| `passkey` | Passkey | Erudição | +8 a +12 de Energia depois da Skill do portador, 1×/turno |
+| `river` | River Flows in Spring | Caçada | +8% a +12% de SPD do portador, sempre ativo (o cone perde o efeito ao tomar dano e volta depois do turno seguinte; isso não é modelado) |
+| `echoes` | Echoes of the Coffin | Abundância | +3 a +5 de Energia por inimigo atingido (até 3 por ataque) e +12 a +20 de SPD em todos os aliados por 1 turno depois da Ult do portador |
+| `qpq` | Quid Pro Quo | Abundância | no início do turno do portador, +8 a +16 de Energia para um aliado com menos de 50% (o cone sorteia; aqui entra o de menor Energia) |
+| `finefruit` | Fine Fruit | Abundância | +6 a +12 de Energia em todos os aliados no início da luta |
+| `postop` | Post-Op Conversation | Abundância | +8% a +16% de ERR do portador (o bônus de cura da Ult não entra) |
+
+"1×/turno" = uma vez por ação em curso (a do portador, ou a do aliado em cuja ação o ataque extra dele saiu; ser atingido conta por ação de inimigo). Hoje não há cone cadastrado para **Recordação** (os que achei só dão dano) nem Caçada além do River; os Caminhos sem personagem no simulador (Abundância) ficam prontos para quando houver kit. Motor: `kit.lcAtk`, `kit.lcEcho`, `kit.lcQpq`, `kit.teamEn`, `kit.startSpd`, `kit.lcSpd`, `kit.energy.err/start`; mecânicas `lcAtk`/`lcEcho`/`lcQpq` em `mechanics.js` e `X.spdBuff`/`X.hitsOf` no contexto. Testes: `test/cones.test.js`.
+
+**Para cadastrar um cone novo:** acrescente um item em `LC` (`name`, `path`, `sup` = valores por sobreposição, `label(v)`, `desc(v)`, `apply(kit, v)`, `ok(dados, kit)` opcional, `needs: ["def"]` se depende do DEF−) e, se o efeito for uma mecânica nova, registre-a em `mechanics.js`. A lista, a sobreposição e a descrição na tela saem sozinhas; `lcList(kit)` entrega os cones de cada personagem. Setups antigos continuam restaurando: o DDD (`ad[0]`), o Shore (`dz[2]`) e o Tutorial (`tc`) viram a escolha na lista (o snapshot novo grava `lc` e `df`, e ainda escreve `ad[0]`/`dz[2]` para versões antigas).
+
+### DEF− e a duração (cone Tutorial)
+
+Quando algum personagem equipa um cone que depende de DEF− (hoje o Tutorial), aparece em cada personagem **Aplica DEF− (para efeitos de cone)**: marque quais ataques (Básico, Skill, Ult, Ataque extra, Memoespírito) aplicam redução de DEF e, em **Duração (turnos de inimigo)**, por quantos turnos ela dura (vazio = 2).
+
+- **Duração em turnos de inimigo:** cada ação de inimigo desconta 1; reaplicar renova (por aplicador); o DEF− vale enquanto algum aplicador ainda tem turnos. A simulação anota `DEF− nos inimigos (N turnos de inimigo)`, a renovação, a contagem a cada turno de inimigo e `DEF− de X acabou`. É um estado do time inteiro (não por inimigo).
+- **Tutorial:** o portador ganha a Energia quando **ele ataca com DEF− ativo**. O primeiro ataque já conta, porque o efeito do cone vem depois das aplicações de DEF− do mesmo ataque (ex.: o Básico do próprio portador que aplica DEF−). Vale 1 vez por ataque do portador; a regeneração é fixa (**não usa ERR**); `Tutorial +6 de Energia (ataque com DEF− ativo)` aparece na simulação.
+- Motor: `inp.defDown = { slot: "BSU" }` (quem aplica), `inp.defTurns = { slot: n }` (duração), `kit.tut = { en }` e `kit.defWatch` (vêm do cone). Mecânica `tut` em `mechanics.js` (gancho `allyAttack`, com `X.defActive()`). Testes: `test/tutorial.test.js`.
+- O bloco "📖 O que cada kit faz" saiu da tela.
 
 ## Próximos passos já previstos
 

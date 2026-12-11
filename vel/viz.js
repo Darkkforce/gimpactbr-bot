@@ -100,7 +100,7 @@ card.innerHTML = `<h2 style="margin-top:0">📈 Gráficos e comparação</h2>
 App.card.after(card);
 let last = null, pinned = null, stCache = null;   // stCache: último degrau calculado { sig (cenário + unidade), html }
 // Assinatura do cenário: se mudar depois do cálculo, o gráfico fica marcado como desatualizado (nada é recalculado sozinho).
-const sigOf = (inp, slot) => JSON.stringify([slot, inp.units, (inp.rules || []).map(({ el, ...x }) => x), inp.base, inp.tieBreak, inp.names, inp.labels, inp.kits, inp.ults, inp.energy, inp.ultList, inp.spdBuffs, inp.ultAdv, inp.skillAdv, inp.memoTarget, inp.memoGone, inp.debuff, inp.debuffAll, inp.zoneCfg, inp.eAtk, inp.sp], (k, v) => (v instanceof Set ? [...v] : v));
+const sigOf = (inp, slot) => JSON.stringify([slot, inp.units, (inp.rules || []).map(({ el, ...x }) => x), inp.base, inp.tieBreak, inp.names, inp.labels, inp.kits, inp.ults, inp.energy, inp.ultList, inp.spdBuffs, inp.ultAdv, inp.skillAdv, inp.memoTarget, inp.memoGone, inp.debuff, inp.defDown, inp.defTurns, inp.nbCfg, inp.stats, inp.enemyLv, inp.debuffAll, inp.zoneCfg, inp.eAtk, inp.sp], (k, v) => (v instanceof Set ? [...v] : v));
 const calcStairs = () => {
   if (!last) return; const { inp } = last, slot = Number($("vz_u").value), sig = sigOf(inp, slot), b = $("vz_stb");
   b.disabled = true; b.textContent = "⏳ Calculando…";

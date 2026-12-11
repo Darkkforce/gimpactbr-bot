@@ -1,0 +1,195 @@
+Combat Skills
+Simple Description
+
+Basic ATK
+Basic ATK
+When Breeze Kisses Cirrus
+Single Target
+Deals Wind DMG equal to 50% of Hyacine's Max HP to one designated enemy.
+Energy
+20
+Toughness
+Single Target: 10
+SP Change
++1
+
+Show Skill Table
+Skill
+Skill
+Love Over the Rainbow
+Restore
+Summons memosprite Little Ica. Restores HP equal to 8% of Hyacine's Max HP plus 160 for all allies (except Little Ica), and restores HP equal to 10% of Hyacine's Max HP plus 200 for Little Ica.
+Summon Memosprite
+Summon the memosprite to the field. If the memosprite is already on the field, dispels all Crowd Control debuffs the memosprite is afflicted with.
+Energy
+30
+Toughness
+-
+SP Change
+-1
+
+Show Skill Table
+Ultimate
+Ultimate
+We Who Fly Into Twilight
+Support
+Summons memosprite Little Ica. Restores HP equal to 10% of Hyacine's Max HP plus 200 for all allies (except Little Ica), and restores HP equal to 12% of Hyacine's Max HP plus 240 for Little Ica. Hyacine enters the "After Rain" state, lasting for 3 turn(s). This duration decreases by 1 at the start of Hyacine's every turn. While "After Rain" is active, all ally targets increase their Max HP by 30% plus 600.
+Summon Memosprite
+Summon the memosprite to the field. If the memosprite is already on the field, dispels all Crowd Control debuffs the memosprite is afflicted with.
+Energy
+5
+Toughness
+-
+SP Change
+-
+
+Show Skill Table
+Talent
+Talent
+First Light Heals the World
+Enhance
+The memosprite Little Ica initially has Max HP equal to 50% of Hyacine's Max HP. When Hyacine or Little Ica provides healing, increases Little Ica's DMG dealt by 80% for 2 turn(s). Stacks up to 3 time(s).
+Energy
+-
+Toughness
+-
+SP Change
+-
+
+Show Skill Table
+Technique
+Technique
+Day So Right, Life So Fine!
+Restore
+When the next battle starts, restores HP by an amount equal to 30% of Hyacine's Max HP plus 600 for all allies and increases Max HP by 20%, lasting for 2 turn(s).
+Energy
+-
+Toughness
+-
+SP Change
+-
+
+Show Skill Table
+Memosprite Skills
+Simple Description
+
+Little Ica
+Little Ica
+Memosprite Skill
+Memosprite Skill
+Rainclouds, Time to Go!
+AoE
+Deals Wind DMG to all enemies by an amount equal to 20% of the tally of healing done by Hyacine and Little Ica in the current battle, and clears 50% of this tally of healing.
+Energy
+5
+Toughness
+AoE: 10
+SP Change
+-
+
+Show Skill Table
+Memosprite Talent
+Memosprite Talent
+Take Sky in Hand
+Restore
+Little Ica maintains 0 SPD, is immune to debuffs, and will not appear in the Action Order.
+If the HP of an ally target (except Little Ica) is reduced, then at the start of any target's turn or after any target takes action, Little Ica will consume 4% of their own Max HP and heal the ally target with reduced HP for an amount equal to 2% of Hyacine's Max HP plus 20.
+While Hyacine is in the "After Rain" state, Little Ica gains 1 extra turn and automatically casts "Rainclouds, Time to Go!" immediately after Hyacine uses an ability. Moreover, when Little Ica triggers the Talent's healing effect, additionally restores HP for all ally targets by an amount equal to 2% of Hyacine's Max HP plus 20. After Little Ica uses an ability, the duration of all their Continuous Effects decreases by 1 turn.
+Extra Turn
+Gain 1 extra turn that won't expend your remaining turns when taking action. During this extra turn, no Ultimate can be used.
+Debuff
+All status effects that provide negative combat debuffs, can be dispelled unless stated otherwise.
+Continuous Effect
+Includes buffs, debuffs, and other effects.
+Energy
+-
+Toughness
+-
+SP Change
+-
+
+Show Skill Table
+Soar, Unto the Sunlight
+Enhance
+When summoned, regenerates 15 Energy for Hyacine. On the first summon, additionally regenerates 30 Energy.
+Energy
+-
+Toughness
+-
+SP Change
+-
+
+Show Skill Table
+Fall, Then Take Wing
+Enhance
+Upon disappearing, advances the action of Hyacine by 30%.
+Action Advance
+Reduces the target's waiting interval before the next action.
+Energy
+-
+Toughness
+-
+SP Change
+-
+
+Show Skill Table
+Bonus Ability
+Gloomy Grin
+Gloomy Grin
+Bonus Ability 1
+Increases Hyacine's and Little Ica's CRIT Rate by 100%. When providing healing to an ally target whose current HP is equal to or less than 50% of their Max HP, increases Hyacine's and Little Ica's Outgoing Healing by 25%.
+Stormy Caress
+Stormy Caress
+Bonus Ability 2
+Increases Hyacine's Effect RES by 50%. When using Skill and Ultimate, dispels 1 debuff(s) from all ally targets.
+Debuff
+All status effects that provide negative combat debuffs, can be dispelled unless stated otherwise.
+Tempestuous Halt
+Tempestuous Halt
+Bonus Ability 3
+When Hyacine's SPD exceeds 200, increases her and Little Ica's Max HP by 20%. Then, for every 1 excess SPD, increases Hyacine's and Little Ica's Outgoing Healing by 1%. Up to a max of 200 excess SPD can be taken into account for this effect.
+Total Stat Bonus
+HP
+HP
+10%
+SPD
+SPD
+14
+Effect RES
+Effect RES
+18%
+Eidolons
+Cradle the Candle of Night
+Cradle the Candle of Night
+E1
+While Hyacine is in the "After Rain" state, all ally targets additionally increase their Max HP by 50%, and after using an attack, immediately restore their HP by an amount equal to 8% of Hyacine's Max HP.
+Cradle the Candle of Night
+Come Sit in My Courtyard
+Come Sit in My Courtyard
+E2
+When an ally target's HP decreases, SPD increases by 30%, lasting for 2 turn(s).
+Come Sit in My Courtyard
+Depart, Unto the Sun!
+Depart, Unto the Sun!
+E3
+Ultimate Lv. +2, up to a maximum of Lv. 15.
+Basic ATK Lv. +1, up to a maximum of Lv. 10.
+Memosprite Skill Lv. +1, up to a maximum of Lv. 10.
+Depart, Unto the Sun!
+Sunlit Amber, Yours to Keep
+Sunlit Amber, Yours to Keep
+E4
+The "Tempestuous Halt" Trace gets enhanced: For every 1 excess SPD, additionally increases Hyacine's and Little Ica's CRIT DMG by 2%.
+Sunlit Amber, Yours to Keep
+Twilight Drapes the Tide
+Twilight Drapes the Tide
+E5
+Skill Lv. +2, up to a maximum of Lv. 15.
+Talent Lv. +2, up to a maximum of Lv. 15.
+Memosprite Talent Lv. +1, up to a maximum of Lv. 10.
+Twilight Drapes the Tide
+O Sky, Heed My Plea
+O Sky, Heed My Plea
+E6
+When Little Ica uses Memosprite Skill, the amount cleared from the tally of healing is changed to 12%. While Little Ica is on the field, all ally targets' All-Type RES PEN increases by 20%.
+O Sky, Heed My Plea

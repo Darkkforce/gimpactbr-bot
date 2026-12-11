@@ -31,7 +31,7 @@
 //   skillBlock(inst, X)   true = o dono não pode usar a Skill agora (Mortenax Blade fora da Zona): a ação não acontece (e.short; escreva o motivo em X.e.blocked)
 //   enemyAct(inst, X)     um inimigo agiu (X.a = o inimigo), sem dizer em quem
 //   hit(inst, X)          o dono foi atingido por um ataque inimigo registrado na tela (X.a = o inimigo, X.target = slot, X.etype = st|bl|aoe): Charge e HP do Mortenax Blade
-//   anyHit(inst, X)       qualquer aliado (ou memoespírito: X.memo = true, X.target = slot 20+dono) foi atingido
+//   anyHit(inst, X)       qualquer aliado (ou memoespírito: X.memo = true, X.target = slot 20+dono) foi atingido. X.dmg = dano do golpe antes da DEF (campo d do ⚔; 0 se não informado)
 //   memosprite: true      (campo da mecânica) a unidade dela é um memoespírito: pode ser alvo do ⚔ e a Energia do golpe vai para o dono
 //   teamDebuff(inst, X)   true = agora TODO ataque de aliado aplica debuff nos inimigos (Zona do Mortenax Blade; Silver Wolf E2). Quem acumula por debuff (Acheron) pergunta a todas as mecânicas
 //   hasUlt: true          a mecânica traz Ult que não usa Energia (pontos): a tela oferece “marcar Ult”
@@ -85,6 +85,99 @@ register({
   },
   afterAction: (i, X) => {
     if (i.bank > 0 && X.sp.cur < X.sp.max) { const x = Math.min(i.bank, X.sp.max - X.sp.cur); X.gain(x); i.bank -= x; X.note(X.e, `↳ ${i.kit.name}: SP guardado devolve +${x} (restam ${i.bank})`); }
+  },
+});
+
+// ── Light Cone "Before the Tutorial Mission Starts" (Tutorial, Nihility): Energia ao atacar com DEF− ativo nos inimigos ──
+// kit.tut = { en } (4 a 8 de Energia, vem do cone escolhido na lista do personagem). Cada ataque do PORTADOR com DEF− ativo (X.defActive(): aplicado por qualquer aliado e ainda dentro da duração) regenera `en`, 1× por ataque. O DEF− do próprio ataque já conta (o motor aplica antes dos ganchos). Regeneração fixa: não usa ERR.
+register({
+  key: "tut",
+  create: () => ({}),
+  allyAttack: (i, X) => {
+    if (Number(X.attacker) !== i.slot || !X.defActive()) return;
+    const g = X.addEnergy(i.slot, i.kit.tut.en, true); if (g) X.note(X.e, `↳ ${i.kit.name || "Portador"}: Tutorial +${r2(g)} de Energia (ataque com DEF− ativo)`);
+  },
+});
+
+// ── Cones de Energia por ataque: Memories of the Past, Meshing Cogs (Harmonia) e Passkey (Erudição) ──
+// kit.lcAtk = { en, name, hit?, skill? }. O PORTADOR ganha `en` de Energia ao atacar (hit: também ao ser atingido; skill: só depois da Skill), 1× por turno
+// (= por ação em curso: a do portador, ou a do aliado em cuja ação o ataque extra dele saiu; ser atingido conta por ação de inimigo). Regeneração fixa: não usa ERR.
+register({
+  key: "lcAtk",
+  create: () => ({ last: null, lastHit: null }),
+  allyAttack: (i, X) => {
+    const c = i.kit.lcAtk; if (Number(X.attacker) !== i.slot || X.kind === "M" || (c.skill && String(X.kind)[0] !== "S") || i.last === X.e) return;
+    i.last = X.e; const g = X.addEnergy(i.slot, c.en, true); if (g) X.note(X.e, `↳ ${i.kit.name || "Portador"}: ${c.name} +${r2(g)} de Energia`);
+  },
+  hit: (i, X) => {
+    const c = i.kit.lcAtk; if (!c.hit || i.lastHit === X.e) return;
+    i.lastHit = X.e; const g = X.addEnergy(i.slot, c.en, true); if (g) X.note(X.e, `↳ ${i.kit.name || "Portador"}: ${c.name} +${r2(g)} de Energia (atingido)`);
+  },
+});
+
+// ── Echoes of the Coffin (Abundância): Energia por inimigo atingido + SPD do time depois da Ult ──
+// kit.lcEcho = { en, spd }. Depois de cada ataque do portador: `en` por inimigo diferente atingido (até 3 por ataque), fixa (sem ERR).
+// Depois da Ult do portador: todos os aliados ganham +spd de SPD por 1 turno (a duração conta as ações de cada um).
+register({
+  key: "lcEcho",
+  create: () => ({}),
+  allyAttack: (i, X) => {
+    if (Number(X.attacker) !== i.slot || X.kind === "M") return;
+    const n = Math.min(3, X.hitsOf(X.tg)), g = X.addEnergy(i.slot, i.kit.lcEcho.en * n, true); if (g) X.note(X.e, `↳ ${i.kit.name || "Portador"}: Echoes of the Coffin +${r2(g)} de Energia (${n} alvo${n > 1 ? "s" : ""})`);
+  },
+  anyUlt: (i, X) => { if (Number(X.caster) === i.slot) X.spdBuff("allies", i.kit.lcEcho.spd, 1, "Echoes of the Coffin"); },
+});
+
+// ── Quid Pro Quo (Abundância): no início do turno do portador, Energia para um aliado com menos de 50% ──
+// kit.lcQpq = { en }. O cone sorteia o aliado; aqui entra o de MENOR Energia (em % do máximo) entre os que têm menos de 50% (não o portador). Regeneração fixa (sem ERR).
+register({
+  key: "lcQpq",
+  create: () => ({}),
+  turnStart: (i, X) => {
+    let best = null;
+    [0, 1, 2, 3].forEach((s) => { const k = X.kitOf(s), cur = X.energyOf(s); if (s === i.slot || !k || !k.energy || cur === undefined) return; const f = cur / k.energy.max; if (f < 0.5 && (!best || f < best.f)) best = { s, f }; });
+    if (!best) return; const g = X.addEnergy(best.s, i.kit.lcQpq.en, true); if (g) X.note(X.e, `↳ ${i.kit.name || "Portador"}: Quid Pro Quo +${r2(g)} de Energia para ${X.kitOf(best.s).name}`);
+  },
+});
+
+// ── Little Ica da Hyacine: Soar, After Rain e Fall, Then Take Wing ──────────────────────────────
+// kit.soar = { first, each, rain, rc, back }. A Little Ica tem SPD 0 (não está na ordem de ações): não é uma unidade, só um estado.
+//  · Skill/Ult do dono invocam a Little Ica (se não estiver em campo): Hyacine regenera `each` de Energia (fixa) e, na 1ª invocação da luta, mais `first` (Soar, Unto the Sunlight).
+//  · A Ult dá "After Rain" por `rain` turnos (−1 no início de cada turno da Hyacine; some quando chega a 0). Com After Rain e a Little Ica em campo, depois de cada habilidade da Hyacine
+//    (Básico, Skill ou Ult) a Little Ica ganha um turno extra e usa Rainclouds, Time to Go!: ataque em todos os inimigos (conta como ataque de memoespírito) e +rc de Energia para a dona.
+//  · inp.memoGone[slot] = n: a Little Ica é derrotada depois da ação nº n da Hyacine → a Hyacine avança `back`% (Fall, Then Take Wing) e a próxima Skill/Ult a invoca de novo (+each).
+//    Sem isso ela fica em campo até o fim (o HP dela e a cura que ela gasta não são modelados).
+const soarSummon = (i, X) => {
+  if (i.on) return; i.on = true; const S = i.kit.soar;
+  const g = X.addEnergy(i.slot, S.each + (i.sum === 0 ? S.first : 0), true); i.sum++;
+  if (g) X.note(X.e, `↳ ${i.kit.name}: Soar, Unto the Sunlight +${r2(g)} de Energia (invocou a Little Ica)`);
+};
+const icaCast = (i, X) => {   // turno extra da Little Ica (só com After Rain e ela em campo)
+  if (!i.on || !(i.rain > 0)) return;
+  X.note(X.e, `↳ Little Ica (turno extra, After Rain): Rainclouds, Time to Go! em todos os inimigos`);
+  X.attack(i.slot, "aoe", 0, undefined, "M");
+  const g = X.addEnergy(i.slot, i.kit.soar.rc || 0); if (g) X.note(X.e, `↳ ${i.kit.name}: +${r2(g)} de Energia (Rainclouds)`);
+};
+register({
+  key: "soar",
+  create: () => ({ on: false, sum: 0, rain: 0 }),
+  skillUse: (i, X) => { if (X.a && X.a.slot === i.slot) soarSummon(i, X); },
+  ult: (i, X) => {
+    soarSummon(i, X); i.rain = i.kit.soar.rain || 3;
+    X.note(X.e, `↳ ${i.kit.name}: After Rain por ${i.rain} turnos dela (−1 no início de cada turno)`); icaCast(i, X);
+  },
+  turnStart: (i, X) => {
+    if (!(i.rain > 0)) return; i.rain--;
+    X.note(X.e, i.rain > 0 ? `↳ ${i.kit.name}: After Rain, resta ${i.rain} turno${i.rain > 1 ? "s" : ""}` : `↳ ${i.kit.name}: After Rain acabou`);
+  },
+  afterAction: (i, X) => {   // fim da ação da própria Hyacine
+    if (!X.a || X.a.slot !== i.slot) return;
+    if (X.L === "B" || X.L === "S") icaCast(i, X);
+    const gone = (X.inp.memoGone || {})[i.slot];
+    if (i.on && gone !== undefined && gone !== "" && X.e.n === Number(gone)) {
+      i.on = false; X.advance(X.unit(i.slot), i.kit.soar.back || 0);
+      X.note(X.e, `↳ Little Ica é derrotada · ${i.kit.name} avança ${i.kit.soar.back || 0}% (Fall, Then Take Wing)`);
+    }
   },
 });
 
@@ -349,6 +442,86 @@ function zoneCharge(i, X, n, why) {
     if (M.delay) { X.delay(i.units.cd, M.delay); X.note(X.e, `↳ ${i.kit.name}: contagem atrasada ${M.delay}% (E1) · age em ${i.units.cd.next.toFixed(1)} AV`); }
   }
 }
+
+// ── Newbud e Netherwing (Castorice): a Ult não usa Energia, usa NEWBUD (HP perdido pelos aliados) ──
+// kit.nb = { max (Newbud máx.), skill (% do HP atual que a Skill gasta de cada aliado), bone (idem, Boneclaw com o Netherwing em campo), mSkill / mHit (modo manual: % do Newbud por Skill / por golpe sofrido), casts (Breath Scorches por turno do Netherwing), spd, turns, wing (fração do HP que cada Breath gasta) }
+// Tela (inp.nbCfg[slot] = { mode: "hp"|"manual", max, casts, skill, hit }), HP/DEF dos aliados (inp.stats[slot] = { hp, def }), nível do inimigo (inp.enemyLv) e dano por golpe (⚔: d).
+// • Modo HP: cada golpe inimigo tira (dano × (1 − DEF/(DEF + 200 + 10×nível do inimigo))) do HP do aliado; a Skill gasta 30% do HP ATUAL de cada aliado (nunca abaixo de 1). 1 de HP perdido = 1 Newbud.
+// • Modo manual: sem HP — a Skill e cada golpe sofrido enchem uma % fixa do Newbud máximo.
+// • Com o Netherwing em campo não entra Newbud: o HP perdido pelos aliados vira HP do Netherwing (até o máximo). A Ult (marcada na linha do tempo; avisa se faltar Newbud) zera o Newbud e invoca o Netherwing (SPD 165, avança 100%, HP = Newbud máx.).
+// • O Netherwing age em até 3 turnos: cada um lança Breath Scorches `casts` vez(es), gastando 25% do HP máx. dele (com HP ≤ 25% o lance vira Wings Sweep e ele sai). Depois do 3º turno sai também. Quando sai, o Newbud recomeça do zero.
+// • Técnica (kit.tech): no início da luta invoca o Netherwing (avança 100%, HP atual = 50% do Newbud máx.) e gasta 40% do HP atual dos aliados (vira HP do Netherwing). Boneclaw (Skill com o Netherwing em campo) é Joint Attack: a Skill vira AoE e o Netherwing também ataca em todos.
+// • E2 (kit.nb.ardent): ao invocar o Netherwing ela ganha 2 pilhas de Ardent Will; cada Breath Scorches que usa uma pilha não gasta HP do Netherwing e adianta a ação da Castorice em 100%.
+// Não modelados: cura (Contained Dark Tide), Mooncocoon (o Netherwing leva 500% do dano), dano e Territory, o Newbud +30% do E2 e o Newbud 30% da Técnica sem invocar.
+const nbCfg = (X, i) => { const c = (X.inp.nbCfg || {})[i.slot] || {}, M = i.kit.nb, n = (v, d) => (v !== undefined && v !== "" && Number(v) >= 0 ? Number(v) : d); const r = { mode: c.mode === "manual" ? "manual" : "hp", max: n(c.max, 0) || M.max, casts: Math.max(1, Math.floor(n(c.casts, M.casts))), skill: n(c.skill, M.mSkill), hit: n(c.hit, M.mHit) }; i.mx = r.max; return r; };   // i.mx: máximo em uso (o expose não recebe o contexto da tela)
+const nbMit = (X, def) => { const lv = Number(X.inp.enemyLv) > 0 ? Number(X.inp.enemyLv) : 80; return def > 0 ? def / (def + 200 + 10 * lv) : 0; };   // fração do dano que a DEF absorve
+const nbGain = (i, X, n, why) => {   // HP perdido pelos aliados → Newbud (ou HP do Netherwing, se ele está em campo)
+  if (!(n > 0)) return; const c = nbCfg(X, i);
+  if (i.on) { const was = i.nwHp; i.nwHp = Math.min(c.max, i.nwHp + n); X.note(X.e, `↳ ${i.kit.name}: ${why} → Netherwing +${Math.round(i.nwHp - was)} de HP (${Math.round(i.nwHp)}/${c.max})`); return; }
+  const was = i.nb; i.nb = Math.min(c.max, i.nb + n);
+  if (i.nb - was > 0) X.note(X.e, `↳ ${i.kit.name}: ${why} → Newbud +${Math.round(i.nb - was)} (${Math.round(i.nb)}/${c.max})`);
+  if (!i.ready && i.nb >= c.max - 1e-9) { i.ready = true; X.note(X.e, `↳ ${i.kit.name}: Ult disponível (Newbud ${c.max}/${c.max}) · ${why}`).rdy = i.slot; }
+};
+function nbDrain(i, X, pct) {   // Skill / Boneclaw: gasta pct% do HP atual de cada aliado com HP informado
+  const st = X.inp.stats || {}; let lost = 0, who = [];
+  [0, 1, 2, 3].forEach((s) => { const h = st[s] && Number(st[s].hp) > 0 ? Number(st[s].hp) : 0; if (!h || !X.unit(s)) return; if (i.hp[s] === undefined) i.hp[s] = h; const l = Math.min(i.hp[s] * (pct / 100), Math.max(0, i.hp[s] - 1)); i.hp[s] -= l; lost += l; who.push(`${(X.unit(s) || {}).name} −${Math.round(l)}`); });
+  return { lost, who };
+}
+register({
+  key: "nb",
+  hasUlt: true,
+  resolve: (d) => ({ ...d.nb }),
+  create: () => ({ nb: 0, ready: false, on: false, nwHp: 0, turns: 0, hp: {}, wing: 0, ardent: 0 }),
+  units: (kit, slot) => [{ id: "nw", name: "Netherwing", spd: kit.nb.spd, i: 10 + slot, slot: 20 + slot }],
+  start: (i, X) => {   // Técnica: o Netherwing já entra no início da luta
+    if (!i.kit.tech) return;
+    const c = nbCfg(X, i), M = i.kit.nb, u = i.units.nw;
+    i.on = true; i.turns = 0; i.nwHp = c.max * 0.5; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 });
+    X.note(X.e, `↳ ${i.kit.name}: Técnica · invoca o Netherwing no início (SPD ${M.spd}, HP ${Math.round(i.nwHp)}/${c.max}, age em ${u.next.toFixed(1)} AV)${i.ardent ? ` · Ardent Will ×${i.ardent} (E2)` : ""}`);
+    if (c.mode === "manual") nbGain(i, X, c.max * c.skill / 100, "Técnica gasta HP dos aliados");
+    else { const r = nbDrain(i, X, M.bone); if (r.who.length) { X.note(X.e, `↳ ${i.kit.name}: Técnica gasta ${M.bone}% do HP atual (${r.who.join(" · ")})`); nbGain(i, X, r.lost, "HP gasto pela Técnica"); } else X.note(X.e, `⚠ ${i.kit.name}: a Técnica gasta HP dos aliados, mas nenhum tem HP informado (campo “HP/DEF” no card Kits)`); }
+  },
+  skillUse: (i, X) => {   // Skill do dono: Silence, Wraithfly's Caress (30% do HP atual) ou, com o Netherwing em campo, Boneclaw (40%, Joint Attack)
+    if (X.a.slot !== i.slot) return;
+    const c = nbCfg(X, i), M = i.kit.nb, nm = i.on ? "Boneclaw" : "Silence, Wraithfly's Caress";
+    if (i.on) { X.tg = "aoe"; X.attack(i.units.nw.slot, "aoe"); X.note(X.e, `↳ ${i.kit.name}: Boneclaw, Doomdrake's Embrace · Joint Attack (Castorice + Netherwing em todos os inimigos)`); }
+    if (c.mode === "manual") { if (!i.on) nbGain(i, X, c.max * c.skill / 100, nm); return; }
+    const r = nbDrain(i, X, i.on ? M.bone : M.skill);
+    if (!r.who.length) { X.note(X.e, `⚠ ${i.kit.name}: ${nm} gasta HP dos aliados, mas nenhum tem HP informado (campo “HP/DEF” no card Kits) — nenhum Newbud foi ganho`); return; }
+    X.note(X.e, `↳ ${i.kit.name}: ${nm} gasta ${i.on ? M.bone : M.skill}% do HP atual (${r.who.join(" · ")})`); nbGain(i, X, r.lost, "HP gasto pela Skill");
+  },
+  anyHit: (i, X) => {   // golpe inimigo num aliado
+    if (X.memo) return; const c = nbCfg(X, i);
+    if (c.mode === "manual") { if (!i.on) nbGain(i, X, c.max * c.hit / 100, "golpe sofrido"); return; }
+    const st = (X.inp.stats || {})[X.target], h = st && Number(st.hp) > 0 ? Number(st.hp) : 0; if (!h || !(X.dmg > 0)) return;
+    if (i.hp[X.target] === undefined) i.hp[X.target] = h;
+    const dmg = X.dmg * (1 - nbMit(X, Number(st.def) || 0)), l = Math.min(dmg, i.hp[X.target]); i.hp[X.target] -= l;
+    nbGain(i, X, l, `${(X.unit(X.target) || {}).name || "aliado"} perdeu ${Math.round(l)} de HP`);
+  },
+  ult: (i, X) => {   // Doomshriek, Dawn's Chime: invoca o Netherwing (SPD 165, avança 100%)
+    const c = nbCfg(X, i), M = i.kit.nb;
+    if (i.nb < c.max - 1e-9 && !i.on) { X.e.ushort = true; X.note(X.e, `⚠ ${i.kit.name}: Ult sem Newbud suficiente (${Math.round(i.nb)}/${c.max})`); }
+    const was = i.nb; i.nb = 0; i.ready = false;
+    const u = i.units.nw; if (i.on) { X.note(X.e, `↳ ${i.kit.name}: Ult com o Netherwing em campo — nada muda`); return; }
+    i.on = true; i.turns = 0; i.nwHp = c.max; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 });
+    X.note(X.e, `↳ ${i.kit.name}: Ult${X.when ? " " + X.when : ""} · Newbud ${Math.round(was)} → 0 · invoca o Netherwing (SPD ${M.spd}, HP ${c.max}) · age em ${u.next.toFixed(1)} AV · ${M.turns} turnos`);
+  },
+  act: (i, X) => {   // turno do Netherwing
+    const c = nbCfg(X, i), M = i.kit.nb, u = X.a, e = X.e; i.turns++;
+    let left = false, did = [];
+    for (let q = 0; q < c.casts && !left; q++) {
+      if (i.nwHp <= M.wing * c.max + 1e-9) { i.nwHp = 0; left = true; did.push("Wings Sweep the Ruins (HP ≤ 25%)"); break; }
+      if (i.ardent > 0) { i.ardent--; did.push(`Breath Scorches the Shadow (Ardent Will, sem custo de HP · ${i.ardent} restante${i.ardent === 1 ? "" : "s"})`); X.advance(X.unit(i.slot), 100); }   // E2: a pilha paga o HP e adianta a Castorice em 100%
+      else { i.nwHp -= M.wing * c.max; did.push("Breath Scorches the Shadow"); }
+      X.attack(u.slot, "aoe");
+    }
+    e.did = did.join(" + ");
+    if (!left && i.turns >= M.turns) { left = true; did.push("Wings Sweep the Ruins (acabaram os turnos)"); }
+    X.note(e, `↳ ${u.name} (turno ${i.turns}/${M.turns}): ${did.join(" → ")} · HP ${Math.round(Math.max(0, i.nwHp))}/${c.max}`);
+    if (left) { X.dismiss(u); i.on = false; i.nb = 0; i.ready = false; X.note(e, `↳ ${u.name} sai de campo · ${i.kit.name}: Newbud recomeça do 0`); }
+  },
+  expose: (i, X) => { X.e.tag = i.on ? `Netherwing ${Math.round(i.nwHp)}` : `Newbud ${Math.round(i.nb)}/${i.mx || i.kit.nb.max}`; },
+});
 
 const api = { list, register, keys: () => list.map((m) => m.key) };
 if (typeof module !== "undefined") module.exports = api; else root.HSRMech = api;

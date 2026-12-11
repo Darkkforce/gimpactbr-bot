@@ -13,7 +13,8 @@
 //     kit.startAdv (% de avanço do dono no início da luta) · kit.techDelay (% de atraso dos inimigos com a Técnica)
 //     inp.debuff?: { <slot do aliado>: "BSUFM" }  ataques do aliado que aplicam debuff — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito (alimentam o Slashed Dream do Acheron) · inp.debuffAll?: true = todo ataque do time aplica debuff (Hysilens, Silver Wolf E2…)
 //     inp.zoneCfg?: { <slot do Mortenax Blade>: { hits, hitsOut, dmg, heal } }  golpes sofridos por ação inimiga (na Zona / fora), dano por golpe e cura por ação de aliado (% do HP máx.)
-//     inp.eAtk?: { "<inimigo>:<nº da ação>" ou "<inimigo>:*": [{ t: "st"|"bl"|"aoe", s: slot do alvo (aliado 0–3 ou memoespírito 20+dono), e?: Energia por aliado atingido (5/10/15/20/25; sem e = 0) }] }  ataques inimigos (Single / Blast = alvo + vizinhos / AoE = todos). Golpe no memoespírito dá a Energia ao dono (com ERR); AoE em dono + memoespírito conta 2 golpes
+//     inp.defDown?: { <slot>: "BSUFM" } ataques de cada aliado que aplicam DEF− nos inimigos · inp.defTurns?: { <slot>: nº } duração em turnos de inimigo (sem valor = 2). O estado fica no motor (X.defActive()): vários aplicadores, cada um com a sua duração; reaplicar renova; cai 1 a cada ação de inimigo
+//     inp.eAtk?: { "<inimigo>:<nº da ação>" ou "<inimigo>:*": [{ t: "st"|"bl"|"aoe", s: slot do alvo (aliado 0–3 ou memoespírito 20+dono), e?: Energia por aliado atingido (5/10/15/20/25; sem e = 0), d?: dano do golpe antes da DEF (só para mecânicas que usam HP: Castorice) }] }  ataques inimigos (Single / Blast = alvo + vizinhos / AoE = todos). Golpe no memoespírito dá a Energia ao dono (com ERR); AoE em dono + memoespírito conta 2 golpes
 //     kit.energy.cap (Energia que pode passar do máximo e fica guardada) · kit.energy.floor (fração mínima da Energia no início)
 //          stop?: (e) => bool — chamada a cada ação (e = linha do evento já registrada); true encerra a simulação ali (usado pelo solver para parar quando a condição já se decidiu)
 (function (root) {
@@ -63,8 +64,8 @@ function simulate(inp, opt) {
   // Unidades que uma mecânica declara (memoespírito): nascem DORMENTES — fora da fila de AV (next = Infinity) — e entram na luta por X.summon(u). inst.units[id] = a unidade.
   insts.forEach((i) => { if (!i.m.units) return; i.units = {}; i.m.units(i.kit, i.slot).forEach((d) => { const u = { name: d.name, spd: d.spd, k: 3, i: d.i, slot: d.slot, S: 0, own: -1, dormant: true, inst: i, id: d.id }; U.push(u); i.units[d.id] = u; }); });
   // Energia (só com inp.energy): cada kit com kit.energy tem { cur, max, err }. B/S dão energia ao agir, a Ult gasta `max` e devolve energia.U; passar do máximo se perde.
-  const EN = inp.energy, ENG = {};
-  if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cap: Math.max(en.max, en.cap || 0), cur: 0, err: Number(cf.err) || 0 }; ENG[q].cur = ENG[q].init = Math.max(Math.min(en.max, Math.max(0, (en.max * (EN.startPct == null ? 50 : Number(EN.startPct) || 0)) / 100 + (en.start || 0) + (Number(cf.start) || 0))), (en.floor || 0) * en.max); } });   // cap: Energia que pode passar do máximo (fica guardada; a Ult gasta só `max`) · floor: fração mínima da Energia no início da luta   // começa com startPct% (padrão 50) da Energia máxima + o que o kit dá (en.start) + o extra da tela
+  const EN = inp.energy, ENG = {}, TEAM_EN = kl.reduce((t, k) => t + (k.teamEn || 0), 0);   // TEAM_EN: Energia no início da luta para TODOS os aliados (cones Fine Fruit, Past Self in Mirror), soma dos portadores
+  if (EN) Object.keys(KS).forEach((q) => { const en = KS[q].energy; if (en && en.max > 0) { const cf = (EN.cfg || {})[q] || {}; ENG[q] = { kit: KS[q], max: en.max, cap: Math.max(en.max, en.cap || 0), cur: 0, err: (Number(cf.err) || 0) + (en.err || 0) }; ENG[q].cur = ENG[q].init = Math.max(Math.min(en.max, Math.max(0, (en.max * (EN.startPct == null ? 50 : Number(EN.startPct) || 0)) / 100 + (en.start || 0) + TEAM_EN + (Number(cf.start) || 0))), (en.floor || 0) * en.max); } });   // cap: Energia que pode passar do máximo (fica guardada; a Ult gasta só `max`) · floor: fração mínima da Energia no início da luta   // começa com startPct% (padrão 50) da Energia máxima + o que o kit dá (en.start) + o extra da tela
   let curT = 0, phase, curX = null;   // phase: etapa da ação em curso ("Antes do turno", "Início do turno", "Antes dos gastos de SP", "Ação", "Fim das ações", "Fim do turno"): vai em cada aviso para a tela agrupar   // AV da ação em curso: avisos que nascem fora de uma ação (Ult disponível) são marcados nele
   const gainEn = (slot, base, raw) => {   // devolve a Energia ganha (já com ERR; raw = regen fixo, sem ERR); avisa quando a Ult passa a estar disponível
     const t = ENG[slot]; if (!t || !(base > 0)) return 0;
@@ -108,9 +109,26 @@ function simulate(inp, opt) {
     }
     gainEn(+q, al * h);
   });
+  // DEF− nos inimigos (o motor não escolhe o inimigo atingido: vale para os inimigos em geral). Cada aplicador tem a própria duração, em turnos de inimigo; cada ação de inimigo tira 1 de todos.
+  const DEFS = [], DEF_TURNS = 2;
+  const defActive = () => DEFS.some((x) => x.left > 0);
+  const defApply = (owner, e) => {   // o ataque de `owner` aplica DEF−: começa (ou renova) a duração dele
+    const n = Math.max(1, Math.floor(Number((inp.defTurns || {})[owner]) || DEF_TURNS)), nm = (U.find((u) => u.slot === owner) || {}).name || "Aliado", cur = DEFS.find((x) => x.src === owner);
+    if (cur) cur.left = n; else DEFS.push({ src: owner, left: n });
+    note(e || { av: curT }, `↳ ${nm}: DEF− nos inimigos${cur ? " renovado" : ""} (${n} turno${n > 1 ? "s" : ""} de inimigo)`);
+  };
+  const defTick = (T) => {   // depois de cada ação de inimigo
+    if (!DEFS.length) return;
+    DEFS.forEach((x) => { x.left--; });
+    const gone = DEFS.filter((x) => x.left <= 0), nm = (x) => (U.find((u) => u.slot === x.src) || {}).name || "Aliado";
+    DEFS.splice(0, DEFS.length, ...DEFS.filter((x) => x.left > 0));
+    gone.forEach((x) => note({ av: T }, `↳ DEF− de ${nm(x)} acabou`));
+    if (DEFS.length) note({ av: T }, `↳ DEF− nos inimigos: ${DEFS.map((x) => `${nm(x)} ${x.left} turno${x.left > 1 ? "s" : ""}`).join(" · ")}`);
+  };
   const attack = (src, tg, extra, times, X, sink, kind) => {
     // kind: B/S = Básico/Skill no turno de quem atacou · U = Ult · F = ataque extra (Follow-Up) · M = memoespírito. Sem kind: memoespírito (slot 20–23) = M; ataque do próprio dono da ação = o rótulo dele; qualquer outro = F
     const kd = kind || (src >= 20 && src <= 23 ? "M" : X.a && src === X.a.slot && (X.L === "B" || X.L === "S") ? X.L : "F");
+    const dOwner = src >= 20 ? src - 20 : src; if (String((inp.defDown || {})[dOwner] || "").includes(kd)) defApply(dOwner, X.e);   // DEF− aplicado antes dos ganchos: o cone do portador já enxerga o DEF− do próprio ataque
     runAll("allyAttack", { ...X, attacker: src, tg, kind: kd }); allyEnergy(src, tg, extra, times, X, sink);
   };
   // Memoespíritos/invocações no meio da luta. Unidade "dormente" (u.dormant): fora da fila de AV até entrar; ao sair (derrotada) volta a ficar dormente e perde os buffs.
@@ -130,7 +148,7 @@ function simulate(inp, opt) {
   };
   // Contexto que as mecânicas recebem (ação de um personagem ou de uma unidade com act). f = campos próprios da ação (L, n, kit, d…)
   const mkX = (a, e, f) => {
-    const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, attack: (s, tg, ex, sink, kind) => attack(s, tg, ex || 0, 1, X, sink, kind), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), kitOf: (s) => KS[s],
+    const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, defActive, attack: (s, tg, ex, sink, kind) => attack(s, tg, ex || 0, 1, X, sink, kind), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), hitsOf, spdBuff: (who, f, turns, src) => spdBuff(who, f, turns, src), kitOf: (s) => KS[s],
       inp, insts: (key) => insts.filter((q) => q.m.key === key), hooked: (h) => hooks(h), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
     return Object.assign(X, f);
   };
@@ -152,7 +170,7 @@ function simulate(inp, opt) {
       tgt.forEach((u) => {
         const memo = u.k === 3, own = memo ? u.inst.slot : u.slot;
         if (he) gainEn(own, he);
-        const XH = { ...X, target: u.slot, etype: atk.t, memo }; if (!memo) runOwn("hit", u.slot, XH); runAll("anyHit", XH);
+        const XH = { ...X, target: u.slot, etype: atk.t, memo, dmg: Number(atk.d) > 0 ? Number(atk.d) : 0 }; if (!memo) runOwn("hit", u.slot, XH); runAll("anyHit", XH);   // dmg: dano do golpe antes da DEF (campo d do ataque registrado)
       });
     });
     if (txt.length) e.atk = txt.join(" · ");
@@ -206,7 +224,7 @@ function simulate(inp, opt) {
           sp.cur -= cost; X.uses = j; phase = uses > 1 ? `Ação · ${j}º uso` : "Ação"; ownEn(j > 1 ? `Skill ×${j}` : "Skill", kit.energy && kit.energy.S);   // cada uso da Skill é um ataque
           if (d.e1 && j === d.e1.at) gain(d.e1.sp);
           X.j = j; runAll("skillUse", X);   // ex.: ataque conjunto
-          hit(d.tg);
+          hit(X.tg || d.tg);   // a mecânica pode trocar os alvos da Skill (Boneclaw da Castorice vira AoE)
           ultNow(`(depois da ${j}ª flecha)`, (q) => q.at === j);
         }
       }
@@ -260,14 +278,25 @@ function simulate(inp, opt) {
     BF.push({ slot: +q, f, turns: b.mode === "always" ? 0 : b.turns, on: "start", src });
     if (b.mode === "kit") BF.push({ slot: +q, f, turns: b.turns, on: "enh", src });   // renova depois da Skill aprimorada
   });
+  Object.keys(KS).forEach((q) => {   // cones de SPD: River Flows in Spring (% do portador, sempre) e Mediation (+SPD fixo para todos os aliados na 1ª ação de cada um)
+    const L = KS[q].lcSpd, M = KS[q].startSpd;
+    if (L) BF.push({ slot: +q, p: L.p, turns: 0, on: "start", src: L.src });
+    if (M) U.filter((u) => u.slot >= 0 && u.slot <= 3).forEach((u) => BF.push({ slot: u.slot, f: M.f, turns: 1, on: "start", src: M.src }));
+  });
   (inp.spdBuffs || []).forEach((b) => BF.push({ ...b, src: b.src || "manual" }));
   const addMod = (t, b, T, own) => { putMod(t, makeMod(b, b.turns ? b.turns + (own ? 1 : 0) : 1e9, b.src)); chg(t, T); };
+  const spdBuff = (who, f, turns, src) => {   // buff de SPD fixo com duração em ações do alvo, dado no meio da luta (Echoes of the Coffin: +SPD em todos por 1 turno depois da Ult). who: "allies" | slot
+    const acting = curA ? curA.slot : -1, ts = U.filter((u) => u.slot >= 0 && u.slot <= 3 && !u.dormant && (who === "allies" || u.slot === who));
+    ts.forEach((u) => { putMod(u, makeMod({ f }, turns + (u.slot === acting ? 1 : 0), src)); chg(u, curT); });   // quem está agindo já gasta este turno: a duração começa no próximo
+    if (ts.length) note({ av: curT }, `↳ ${src}: SPD +${fmt2(f)} em ${ts.length > 1 ? "todos os aliados" : ts[0].name} por ${turns} turno${turns > 1 ? "s" : ""}`);
+  };
   const bTxt = (b) => `SPD +${b.f ? fmt2(b.f) : fmt2(b.p) + "%"}${b.turns ? ` por ${b.turns} ações` : " (sempre)"} · ${b.src}`;
   BF.filter((b) => b.on === "start").forEach((b) => { const t = U.find((u) => u.slot === b.slot); if (t) { addMod(t, b, 0, false); spdInfo.push(`${t.name}: ${bTxt(b)}`); } });
   const spdStart = U.filter((u) => u.k < 2).map((u) => ({ name: u.name, spd: u.spd }));   // SPD em batalha no início (com buffs)
   U.forEach((u) => { const k = u.k < 2 && KS[u.slot]; if (k && k.startAdv) ev.push({ mark: true, av: 0, ri: -1, text: `↳ ${k.name}: avanço de ${k.startAdv}% no início da luta (age em ${u.next.toFixed(1)} AV)`, ph: "Início da luta" }); });
   const tdel = Math.max(0, ...kl.map((k) => k.techDelay || 0));   // Técnica que atrasa os inimigos (kit.techDelay, só com a Técnica marcada); só vale 1 Dimensão: fica o maior
   if (tdel > 0) { const who = kl.find((k) => k.techDelay === tdel); U.forEach((u) => { if (u.k === 2) u.next += (100 * tdel) / u.spd; }); if (U.some((u) => u.k === 2)) ev.push({ mark: true, av: 0, ri: -1, text: `↳ ${who.name}: Técnica atrasa os inimigos em ${tdel}%`, ph: "Início da luta" }); }
+  phase = "Início da luta"; insts.forEach((i) => { if (!i.m.start) return; const a = U.find((u) => u.slot === i.slot && u.k < 2); if (a) i.m.start(i, mkX(a, { av: 0 }, {})); });   // start: gancho do início da luta (Técnica da Castorice invoca o Netherwing)
   const afterBuffs = (a, T) => BF.forEach((b) => { if (b.slot === a.slot && ((b.on === "after" && a.n === b.n) || (b.on === "enh" && enhNow))) { const had = a.mods.some((m) => m.src === b.src); addMod(a, b, T, true); note({ av: T }, `↳ ${a.name}: ${bTxt(b)}${had ? " · renovado" : ""}`); } });
   // ── Buffs com duração (kit.buffs): { id, name, icon, on: "U" | "S" | "start" (ou lista), who: "self" | "allies" | "target" | "enemies", turns,
   //    tick: "start" (diminui no INÍCIO de cada turno de quem tem o buff: Zona/Numinosity da Tribbie) | "end" (no fim), needTech (só no início da batalha, com a Técnica), field (aparece em todas as linhas) }.
@@ -313,7 +342,7 @@ function simulate(inp, opt) {
     if (pend) { pend.done = true; fire(pend.ru, pend.av, `no AV ${pend.av}`); flush(pend.av); runX(); continue; }
     if (a.next > base + 1e-9) break;
     const T = a.next, tied = tiedWith(U, a); a.n++; nAct++; const e0 = { av: T, who: a.name, n: a.n, k: a.k, i: a.i, slot: a.slot }; if (tied.length) e0.tie = tied.map((u) => u.name); ev.push(e0); if (opt.stop && opt.stop(e0)) break; curT = T; phase = undefined; curA = null; if (a.k >= 2) { phase = "Início do turno"; bTick(a, T, "start"); } if (a.inst) unitAct(a, e0); else spStep(a, e0); if (a.k === 2) enemyTurn(a, e0);   // ataques inimigos registrados na tela (inp.eAtk) e o gancho enemyAct
-    phase = "Fim do turno"; afterBuffs(a, T);
+    phase = "Fim do turno"; afterBuffs(a, T); if (a.k === 2) defTick(T);   // DEF− dos inimigos: cai 1 turno a cada ação de inimigo
     if (!a.dormant) a.next = T + 10000 / a.spd;   // dormente = saiu da luta nesta ação (derrotado): continua fora da fila
     if (a.mods.length) { const gone = tickMods(a); if (gone.length) { gone.forEach((m) => note({ av: T }, `↳ ${a.name}: ${modName(m)} · expirou`)); chg(a, T); } }
     bTick(a, T, "end");

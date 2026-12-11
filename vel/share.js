@@ -44,7 +44,7 @@ function settings(v) {
   if (inp.tieBreak === "enemyFirst") L.push("Empate de AV: o inimigo age primeiro");
   const eaAll = Object.values(inp.eAtk || {}).flat(), eaEn = [...new Set(eaAll.map((x) => Number(x.e) || 0).filter((x) => x > 0))].sort((p, q) => p - q); if (eaAll.length) L.push(`Ataques inimigos registrados: ${eaAll.length}${eaEn.length ? ` · Energia por golpe sofrido: ${eaEn.join(", ")}` : ""}`);
   Object.keys(inp.memoTarget || {}).forEach((o) => L.push(`Apoio do Mem de ${nm(o)}: avança ${nm(inp.memoTarget[o])}`));
-  Object.keys(inp.memoGone || {}).forEach((o) => L.push(`Mem de ${nm(o)} some após a ação ${inp.memoGone[o]} dele`));
+  Object.keys(inp.memoGone || {}).forEach((o) => L.push(((inp.kits || []).find((k) => String(k.slot) === String(o) && k.kit && k.kit.soar) ? `Little Ica de ${nm(o)} some após a ação ${inp.memoGone[o]} dela` : `Mem de ${nm(o)} some após a ação ${inp.memoGone[o]} dele`)));
   Object.keys(inp.skillAdv || {}).forEach((o) => { if (inp.skillAdv[o] !== "" && inp.skillAdv[o] !== undefined) L.push(`Skill de ${nm(o)} avança ${nm(inp.skillAdv[o])}`); });
   const rl = (v.rules || []).filter(Boolean); rl.slice(0, 6).forEach((t) => L.push("Regra: " + t)); if (rl.length > 6) L.push(`… e mais ${rl.length - 6} regra(s)`);
   return L;

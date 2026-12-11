@@ -42,7 +42,14 @@ function resolve(id, eid, tech, spdMode, kits, opts) {   // opts: { ex: true (ei
     mech(p);   // ajuste de eidolon numa mecânica
   });
   if (opts && opts.ex && d.ex) mech(d.ex);   // eidolon especial (EX): ajuste do mesmo formato
-  if (opts && opts.lc && d.lcFx && d.lcFx[opts.lc] && lcOk(k, opts.lc)) mech(d.lcFx[opts.lc]);   // efeito do Light Cone, só se o Caminho do personagem puder usá-lo
+  const C = opts && opts.lc && LC[opts.lc];   // Light Cone escolhido na lista do personagem: só vale se o Caminho dele pode equipar e se o kit tem o que o cone usa
+  if (C && lcOk(k, opts.lc) && (!C.ok || C.ok(d, k))) {
+    const n = C.sup ? Math.min(C.sup.length, Math.max(1, Math.floor(Number(opts.ls)) || 1)) : 0;   // n = sobreposição (1 a 5), só para cones que têm valores por sobreposição
+    k.lc = { id: opts.lc, ...(n ? { s: n } : {}) };
+    if (d.lcFx && d.lcFx[opts.lc]) mech(d.lcFx[opts.lc]);   // ajuste de mecânica do kit (lcFx)
+    if (C.needs && C.needs.includes("def")) k.defWatch = true;   // o cone reage ao DEF− dos inimigos: a tela pede quais ataques aplicam DEF− e por quantos turnos
+    if (C.apply) C.apply(k, n ? C.sup[n - 1] : 0);
+  }
   return k;
 }
 
@@ -148,8 +155,50 @@ function validate(kits) {
 
 // Caminhos (paths) e Light Cones modelados: só o DDD (Harmony) muda a Ult de quem o usa; o Eagle é conjunto de relíquias (qualquer personagem).
 const PATHS = ["Destruction", "Hunt", "Erudition", "Harmony", "Nihility", "Preservation", "Abundance", "Remembrance", "Elation"];
-const LC = { ddd: { name: "Dance! Dance! Dance!", path: "Harmony" }, shore: { name: "Along the Passing Shore", path: "Nihility" } };   // shore: o Básico/Skill de quem o usa aplicam Mirage Fizzle (debuff → Slashed Dream do Acheron)
+// Light Cones por Caminho. Cada personagem escolhe UM numa lista (a lista do Caminho dele); Caminho sem cone cadastrado fica com a lista vazia.
+// Para acrescentar um cone: um item aqui (name, path; sup = valor de cada sobreposição S1–S5 e label = como mostrar; ok = o kit tem o que o cone usa; apply = efeito no kit; needs: ["def"] = usa o DEF− dos inimigos).
+// Efeito em mecânica do kit: lcFx no kits.data.js ({ cone: ajuste }). Efeito novo que não cabe em nenhum campo: mecânica própria em mechanics.js que lê kit.lc.
+const LC = {
+  // Cada item: name · path · sup (valor por sobreposição; número ou objeto) · label(v) (texto no seletor) · desc(v) (explicação na tela) · ok(dados, kit) (o kit tem o que o cone usa?) · needs · apply(kit, v) (o que o cone muda no kit).
+  // As mecânicas que reagem ficam em mechanics.js (lcAtk, lcEcho, lcQpq, tut) e no motor (teamEn, startSpd, lcSpd, energy.err/start). S2–S4: interpolação linear quando a fonte só trazia S1 e S5.
+  // ── Harmonia ──
+  // ddd: depois da Ult do portador, avança a ação de todos os aliados (sup = % de avanço)
+  ddd: { name: "Dance! Dance! Dance!", path: "Harmony", sup: [16, 18, 20, 22, 24], label: (v) => `${v}% de avanço`, desc: (v) => `Quando o portador usa a Ult, avança a ação de todos os aliados em ${v}%.`, apply: (k, v) => { k.advAll = v; } },
+  // mop: quando o portador ataca, regenera Energia (fixa, sem ERR), 1× por turno
+  mop: { name: "Memories of the Past", path: "Harmony", sup: [4, 5, 6, 7, 8], label: (v) => `+${v} de Energia`, desc: (v) => `Quando o portador ataca, regenera +${v} de Energia (fixa, sem ERR), 1 vez por turno.`, ok: (d) => !!d.energy, apply: (k, v) => { k.lcAtk = { en: v, name: "Memories of the Past" }; } },
+  // cogs: igual, mas também ao ser atingido
+  cogs: { name: "Meshing Cogs", path: "Harmony", sup: [4, 5, 6, 7, 8], label: (v) => `+${v} de Energia`, desc: (v) => `Depois que o portador ataca ou é atingido, regenera +${v} de Energia (fixa, sem ERR), 1 vez por turno (atingido: use o ⚔ nas ações dos inimigos).`, ok: (d) => !!d.energy, apply: (k, v) => { k.lcAtk = { en: v, name: "Meshing Cogs", hit: true }; } },
+  // mediation: no início da luta, +SPD fixo em todos os aliados por 1 turno (a 1ª ação de cada um)
+  mediation: { name: "Mediation", path: "Harmony", sup: [12, 14, 16, 18, 20], label: (v) => `+${v} de SPD`, desc: (v) => `No início da luta, todos os aliados ganham +${v} de SPD por 1 turno (a primeira ação de cada um).`, apply: (k, v) => { k.startSpd = { f: v, src: "Mediation" }; } },
+  // pastself: Energia inicial para todos os aliados (só o início da luta; o resto do cone não entra)
+  pastself: { name: "Past Self in Mirror", path: "Harmony", sup: [10, 12.5, 15, 17.5, 20], label: (v) => `+${v} de Energia`, desc: (v) => `No início da luta, todos os aliados regeneram +${v} de Energia. (O PS por Efeito de Quebra ≥ 150% não é modelado.)`, apply: (k, v) => { k.teamEn = v; } },
+  // bbio: só o ERR do portador; a Skill Point da Ult em aliado não entra (texto ambíguo nas fontes)
+  bbio: { name: "But the Battle Isn't Over", path: "Harmony", sup: [10, 12, 14, 16, 18], label: (v) => `+${v}% ERR`, desc: (v) => `Aumenta o ERR do portador em ${v}%. (O SP da Ult em aliado e o bônus de dano não são modelados.)`, ok: (d) => !!d.energy, apply: (k, v) => { k.energy = { ...k.energy, err: (k.energy.err || 0) + v }; } },
+  // ── Inexistência ──
+  // shore: o Básico/Skill de quem o usa aplicam Mirage Fizzle (debuff → Slashed Dream do Acheron); o ajuste vem do lcFx do kit
+  shore: { name: "Along the Passing Shore", path: "Nihility", desc: () => "O Básico, a Skill e o Follow-Up do portador aplicam Mirage Fizzle, que conta como debuff (+1 ponto externo do Acheron).", ok: (d) => !!(d.lcFx && d.lcFx.shore) },
+  // tut ("Tutorial"): cada ataque do portador com DEF− ativo nos inimigos regenera Energia a ele (fixa, sem ERR); vem DEPOIS das aplicações de DEF− do mesmo ataque, então o 1º ataque já conta
+  tut: { name: "Before the Tutorial Mission Starts", path: "Nihility", sup: [4, 5, 6, 7, 8], label: (v) => `+${v} de Energia`, desc: (v) => `O portador regenera +${v} de Energia (fixa, sem ERR) quando ataca com DEF− ativo nos inimigos. Marque abaixo quem aplica DEF− e por quantos turnos de inimigo.`, needs: ["def"], ok: (d) => !!d.energy, apply: (k, v) => { k.tut = { en: v }; } },
+  // ── Erudição ──
+  // mwc: Energia na entrada da luta (some à Energia inicial do portador)
+  mwc: { name: "Make the World Clamor", path: "Erudition", sup: [20, 23, 26, 29, 32], label: (v) => `+${v} de Energia`, desc: (v) => `O portador entra na luta com +${v} de Energia. (O bônus de dano da Ult não é modelado.)`, ok: (d) => !!d.energy, apply: (k, v) => { k.energy = { ...k.energy, start: (k.energy.start || 0) + v }; } },
+  // passkey: depois da Skill do portador, Energia, 1× por turno
+  passkey: { name: "Passkey", path: "Erudition", sup: [8, 9, 10, 11, 12], label: (v) => `+${v} de Energia`, desc: (v) => `Depois que o portador usa a Skill, regenera +${v} de Energia (fixa, sem ERR), 1 vez por turno.`, ok: (d) => !!d.energy, apply: (k, v) => { k.lcAtk = { en: v, name: "Passkey", skill: true }; } },
+  // ── Caçada ──
+  // river: +SPD% do portador na luta toda (o cone perde o efeito ao tomar dano e volta no turno seguinte; aqui fica sempre ativo)
+  river: { name: "River Flows in Spring", path: "Hunt", sup: [8, 9, 10, 11, 12], label: (v) => `+${v}% de SPD`, desc: (v) => `Depois de entrar na luta, o portador ganha +${v}% de SPD. (Simplificação: o cone perde o efeito ao tomar dano e volta depois do turno seguinte; aqui fica sempre ativo.)`, apply: (k, v) => { k.lcSpd = { p: v, src: "River Flows in Spring" }; } },
+  // ── Abundância ──
+  // echoes: Energia por inimigo atingido (até 3 por ataque) + SPD do time por 1 turno depois da Ult
+  echoes: { name: "Echoes of the Coffin", path: "Abundance", sup: [{ en: 3, spd: 12 }, { en: 3.5, spd: 14 }, { en: 4, spd: 16 }, { en: 4.5, spd: 18 }, { en: 5, spd: 20 }], label: (v) => `${v.en} Energia/alvo · +${v.spd} SPD`, desc: (v) => `Depois de cada ataque do portador, +${v.en} de Energia (fixa) por inimigo atingido, até 3 por ataque; depois da Ult dele, todos os aliados ganham +${v.spd} de SPD por 1 turno.`, ok: (d) => !!d.energy, apply: (k, v) => { k.lcEcho = { en: v.en, spd: v.spd }; } },
+  // qpq: no início do turno do portador, Energia para um aliado com menos de 50% de Energia
+  qpq: { name: "Quid Pro Quo", path: "Abundance", sup: [8, 10, 12, 14, 16], label: (v) => `+${v} de Energia`, desc: (v) => `No início do turno do portador, +${v} de Energia (fixa) para um aliado com menos de 50% de Energia (o cone sorteia; aqui entra o de menor Energia).`, apply: (k, v) => { k.lcQpq = { en: v }; } },
+  // finefruit: Energia inicial para todos os aliados
+  finefruit: { name: "Fine Fruit", path: "Abundance", sup: [6, 7, 9, 10, 12], label: (v) => `+${v} de Energia`, desc: (v) => `No início da luta, todos os aliados regeneram +${v} de Energia.`, apply: (k, v) => { k.teamEn = v; } },
+  // postop: só o ERR
+  postop: { name: "Post-Op Conversation", path: "Abundance", sup: [8, 10, 12, 14, 16], label: (v) => `+${v}% ERR`, desc: (v) => `Aumenta o ERR do portador em ${v}%. (O bônus de cura da Ult não é modelado.)`, ok: (d) => !!d.energy, apply: (k, v) => { k.energy = { ...k.energy, err: (k.energy.err || 0) + v }; } },
+};
+const lcList = (kit) => Object.keys(LC).filter((id) => lcOk(kit, id) && (!LC[id].ok || LC[id].ok(KITS[kit.id] || kit, kit)));   // cones que este personagem pode equipar, na ordem do registro
 const lcOk = (kit, lc) => !kit || !kit.path || !LC[lc] || kit.path === LC[lc].path;   // o personagem pode equipar este Light Cone? (sem path no kit: não dá para saber, então sim)
-const api = { KITS, resolve, matchKit, validate, words, PATHS, LC, lcOk };
+const api = { KITS, resolve, matchKit, validate, words, PATHS, LC, lcOk, lcList };
 if (node) module.exports = api; else root.HSRKitsCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
