@@ -96,6 +96,32 @@ test("buffs: nível das habilidades sobe com a eidolon, eidolons aparecem e Astr
   } finally { await ctx.close(); }
 });
 
+test("buffs: botões de caminho mostram só os personagens do caminho e lembram o último aberto", async () => {
+  const { ctx, page } = await abrir("buffs/index.html");
+  try {
+    await page.waitForSelector("#out .card");
+    const dados = await page.evaluate(() => ({ total: window.BUFFS.length, ids: window.BUFFS.map((b) => b.id), caminhos: window.CAMINHOS.map((c) => c.id), usados: [...new Set(window.BUFFS.map((b) => b.p))] }));
+    assert.equal(new Set(dados.ids).size, dados.total, "ids de personagem repetidos");
+    assert.ok(dados.usados.every((p) => dados.caminhos.includes(p)), "personagem com caminho que não está em CAMINHOS");
+    assert.equal(await page.locator("#paths button").count(), dados.usados.length, "um botão por caminho com personagem");
+    const nHarmonia = await page.locator("#chars button").count();
+    assert.equal(await page.getAttribute('#paths [data-p="harmonia"]', "aria-pressed"), "true");
+    assert.equal(await page.locator('.chars button[data-id="acheron"]').count(), 0, "personagem de outro caminho não aparece");
+    await page.click('.chars button[data-id="sunday"]');
+    await page.click('#paths [data-p="inexistencia"]');
+    assert.notEqual(await page.locator("#chars button").count(), nHarmonia);
+    assert.equal(await page.locator('.chars button[data-id="sunday"]').count(), 0);
+    assert.equal(await page.locator("#chars button[aria-pressed=true]").count(), 1, "um personagem selecionado ao trocar de caminho");
+    await page.click('.chars button[data-id="acheron"]');
+    await page.click('#paths [data-p="harmonia"]');
+    assert.equal(await page.getAttribute('.chars button[data-id="sunday"]', "aria-pressed"), "true", "volta ao último personagem do caminho");
+    await page.goto(base + "buffs/index.html?c=kafka");   // link direto abre no caminho do personagem
+    await page.waitForSelector("#out .card");
+    assert.equal(await page.getAttribute('#paths [data-p="inexistencia"]', "aria-pressed"), "true");
+    assert.equal(await page.getAttribute('.chars button[data-id="kafka"]', "aria-pressed"), "true");
+  } finally { await ctx.close(); }
+});
+
 test("timers: ordenados por término, data/hora padrão, atalhos e MainButton nativo", async () => {
   const { ctx, page, calls } = await abrir("timers/index.html");
   try {
