@@ -3,7 +3,7 @@ const fs = require("fs"), path = require("path");
 const { ROOT } = require("./serve");
 
 // Páginas do hub (o vel/ tem testes próprios e fica de fora)
-const PAGINAS = ["index.html", "acerto", "timers", "contadores", "hoje", "materiais", "perfil", "hoyolab"]
+const PAGINAS = ["index.html", "acerto", "buffs", "timers", "contadores", "hoje", "materiais", "perfil", "hoyolab"]
   .map((p) => ({ nome: p === "index.html" ? "hub" : p, arquivo: p === "index.html" ? "index.html" : p + "/index.html", url: p === "index.html" ? "index.html" : p + "/index.html" }));
 const ler = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
