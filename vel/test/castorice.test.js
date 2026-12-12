@@ -25,7 +25,14 @@ const ultAv = s.ev.find((e) => e.mark && /invoca o Netherwing/.test(e.text)).av;
 // ---- Ult sem Newbud avisa e mesmo assim invoca (o jogador marcou)
 s = run({ cfg: { 0: { mode: "manual", max: 1000, skill: 10, hit: 0 } }, ultList: ULT }); assert(notes(s, /Ult sem Newbud suficiente/).length === 1);
 // ---- Breath Scorches: cada lance gasta 25% do HP máx. do Netherwing; com 4 lances/turno e HP 100%: 3 lances (75%) e o 4º (HP = 25%) vira Wings Sweep e ele sai no 1º turno
-s = run({ cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0, casts: 4 } }, ultList: ULT, base: 500 }); assert.strictEqual(acts(s, "Netherwing").length, 1, "sai no 1º turno"); assert(/Wings Sweep the Ruins \(HP ≤ 25%\)/.test(notes(s, /turno 1\/3/)[0]));
+const M0 = { mode: "manual", max: 1000, skill: 100, hit: 0 }, NL = (l) => ({ "0:1": "S", "0:2": "B", "0:3": "B", "0:4": "B", ...l });   // rótulos do Netherwing: "11:n" (unidade i = 10 + slot da Castorice)
+s = run({ cfg: { 0: M0 }, ultList: ULT, base: 500, labels: NL({ "11:1": "SA" }) }); assert.strictEqual(acts(s, "Netherwing").length, 1, "Breath até explodir: sai no 1º turno"); assert(/Wings Sweep the Ruins \(HP ≤ 25%: explode\)/.test(notes(s, /turno 1\/3/)[0]) && /Breath Scorches → HP 1/.test(notes(s, /turno 1\/3/)[0]), notes(s, /turno 1\/3/)[0]);
+assert.strictEqual(acts(s, "Netherwing")[0].pickName, "Breath até explodir"); assert.strictEqual(acts(s, "Netherwing")[0].did, "Breath ×3 + Wings Sweep", "3 Breaths (75%→25%) e o 4º explode: " + acts(s, "Netherwing")[0].did);
+const turn1 = (l) => notes(run({ cfg: { 0: M0 }, ultList: ULT, base: 500, labels: NL(l) }), /turno 1\/3/)[0];
+assert(/Breath Scorches the Shadow · HP 750\/1000/.test(turn1({})), "sem rótulo = Breath ×1 (como antes): " + turn1({}));
+assert(/Claw Splits the Veil \(sem custo de HP\) · HP 1000\/1000/.test(turn1({ "11:1": "B" })), "Garra não gasta HP: " + turn1({ "11:1": "B" }));
+assert(/HP 500\/1000/.test(turn1({ "11:1": "S2" })) && /HP 250\/1000/.test(turn1({ "11:1": "S3" })), "Breath ×2 e ×3");
+{ const g = run({ cfg: { 0: M0 }, ultList: ULT, base: 500, labels: NL({ "11:1": "B" }) }); assert.strictEqual(acts(g, "Netherwing")[0].pickName, "Garra"); assert.strictEqual(acts(g, "Netherwing")[0].pick, true); }
 // ---- com o Netherwing em campo o HP perdido vira HP dele (e a Skill vira Boneclaw: 40%), sem Newbud
 s = run({ stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 10000, def: 0 } }, cfg: { 0: { max: 4000 } }, ultList: { "0:3": [{ slot: 0, at: 0 }] }, labels: { "0:1": "S", "0:2": "S", "0:3": "B", "0:4": "S", "0:5": "B" }, base: 700 });
 // ---- Boneclaw (Skill com o Netherwing em campo) é Joint Attack; antes da Ult a Skill continua só da Castorice
@@ -44,8 +51,14 @@ s = run({ tech: true, eid: 0, stats: { 0: { hp: 10000, def: 0 } }, cfg: { 0: { m
 // ---- E2 + Ult: depois da Ult a Castorice age de novo antes do Netherwing (mesmo AV)
 { const o = { cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 400 }, casAtNw = (sim) => { const l = sim.ev.filter((e) => !e.mark), k = l.findIndex((e) => e.who === "Netherwing"); return l.slice(0, k).filter((e) => e.who === "Cas" && Math.abs(e.av - l[k].av) < 1e-6).length; };
   assert.strictEqual(casAtNw(run({ ...o, eid: 0 })), 1, "sem E2: só a ação da Ult antes do Netherwing"); assert.strictEqual(casAtNw(run({ ...o, eid: 2 })), 2, "E2: a Castorice age de novo no mesmo AV, antes do Netherwing"); }
+// ---- HP na linha do tempo (rowInfo): aliados + Netherwing, só quando mudou
+s = run({ stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 5000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "S", "0:2": "B" }, base: 300 });
+const hpe = s.ev.filter((e) => !e.mark && e.hps); assert(hpe.length >= 2, "linhas com HP: " + hpe.length); assert.deepStrictEqual(hpe[0].hps.map((r) => [r.n, r.hp, r.mx]), [["Cas", 10000, 10000], ["Ali", 5000, 5000]], "1ª linha mostra o HP inicial");
+assert(hpe.some((e) => e.hps.some((r) => r.n === "Cas" && r.hp === 7000)), "depois da Skill: 30% a menos"); assert(s.ev.filter((e) => !e.mark).length > hpe.length, "linhas sem mudança não repetem o HP");
+s = run({ cfg: { 0: M0 }, ultList: ULT, base: 500, stats: { 0: { hp: 10000, def: 0 } } }); assert(s.ev.some((e) => e.hps && e.hps.some((r) => r.nw)), "o Netherwing aparece na lista de HP");
+s = run({}); assert(!s.ev.some((e) => e.hps), "sem HP informado não aparece nada");
 // ---- E2 (Ardent Will ×2): 2 Breath Scorches sem custo de HP, cada um adianta a Castorice em 100%
-const e2 = (eid) => run({ eid, cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0, casts: 2 } }, ultList: ULT, base: 500 });
+const e2 = (eid) => run({ eid, cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 500, labels: { "0:1": "S", "0:2": "B", "0:3": "B", "0:4": "B", "11:1": "S2" } });
 const w0 = e2(0), w2 = e2(2);
 assert((notes(w2, /Ardent Will, sem custo de HP/).join(" ").match(/Ardent Will, sem custo de HP/g) || []).length === 2, "2 lances com Ardent Will: " + notes(w2, /Ardent Will/).join(" | ")); assert(/HP 1000\/1000/.test(notes(w2, /turno 1\/3/)[0]), "o HP do Netherwing não cai: " + notes(w2, /turno 1\/3/)[0]);
 assert(/HP 500\/1000/.test(notes(w0, /turno 1\/3/)[0]), "sem E2 gasta 2 × 25%: " + notes(w0, /turno 1\/3/)[0]);

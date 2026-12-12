@@ -444,16 +444,17 @@ function zoneCharge(i, X, n, why) {
 }
 
 // ── Newbud e Netherwing (Castorice): a Ult não usa Energia, usa NEWBUD (HP perdido pelos aliados) ──
-// kit.nb = { max (Newbud máx.), skill (% do HP atual que a Skill gasta de cada aliado), bone (idem, Boneclaw com o Netherwing em campo), mSkill / mHit (modo manual: % do Newbud por Skill / por golpe sofrido), casts (Breath Scorches por turno do Netherwing), spd, turns, wing (fração do HP que cada Breath gasta) }
-// Tela (inp.nbCfg[slot] = { mode: "hp"|"manual", max, casts, skill, hit }), HP/DEF dos aliados (inp.stats[slot] = { hp, def }), nível do inimigo (inp.enemyLv) e dano por golpe (⚔: d).
+// kit.nb = { max (Newbud máx.), skill (% do HP atual que a Skill gasta de cada aliado), bone (idem, Boneclaw com o Netherwing em campo), mSkill / mHit (modo manual: % do Newbud por Skill / por golpe sofrido), spd, turns, wing (fração do HP que cada Breath gasta) }
+// Tela (inp.nbCfg[slot] = { mode: "hp"|"manual", max, skill, hit }), HP/DEF dos aliados (inp.stats[slot] = { hp, def }), nível do inimigo (inp.enemyLv) e dano por golpe (⚔: d).
 // • Modo HP: cada golpe inimigo tira (dano × (1 − DEF/(DEF + 200 + 10×nível do inimigo))) do HP do aliado; a Skill gasta 30% do HP ATUAL de cada aliado (nunca abaixo de 1). 1 de HP perdido = 1 Newbud.
 // • Modo manual: sem HP — a Skill e cada golpe sofrido enchem uma % fixa do Newbud máximo.
 // • Com o Netherwing em campo não entra Newbud: o HP perdido pelos aliados vira HP do Netherwing (até o máximo). A Ult (marcada na linha do tempo; avisa se faltar Newbud) zera o Newbud e invoca o Netherwing (SPD 165, avança 100%, HP = Newbud máx.).
-// • O Netherwing age em até 3 turnos: cada um lança Breath Scorches `casts` vez(es), gastando 25% do HP máx. dele (com HP ≤ 25% o lance vira Wings Sweep e ele sai). Depois do 3º turno sai também. Quando sai, o Newbud recomeça do zero.
+// • O Netherwing é uma unidade na barra de ações (SPD 165, até 3 turnos) e cada turno dele escolhe pelo botão da linha: Breath ×1 (padrão), Garra (Claw Splits the Veil, sem custo de HP), Breath ×2/×3 ou Breath até explodir (rótulos "", B, S2, S3, SA em inp.labels["i+1:n"]). Cada Breath gasta 25% do HP máx. dele; com HP ≤ 25% o Breath vai a HP 1 e vira Wings Sweep (explode: 6 golpes em inimigos aleatórios) e ele sai. Depois do 3º turno sai também. Quando sai, o Newbud recomeça do zero.
+// rowInfo (hook novo): X.e.hps = HP dos aliados e do Netherwing na linha da ação (só quando mudou).
 // • Técnica (kit.tech): no início da luta invoca o Netherwing (avança 100%, HP atual = 50% do Newbud máx.) e gasta 40% do HP atual dos aliados (vira HP do Netherwing). Boneclaw (Skill com o Netherwing em campo) é Joint Attack: a Skill vira AoE e o Netherwing também ataca em todos.
 // • E2 (kit.nb.ardent): ao invocar o Netherwing (Ult ou Técnica) ela avança 100% e age antes dele, até no início da luta, e ganha 2 pilhas de Ardent Will; cada Breath Scorches que usa uma pilha não gasta HP do Netherwing e adianta a ação da Castorice em 100%.
 // Não modelados: cura (Contained Dark Tide), Mooncocoon (o Netherwing leva 500% do dano), dano e Territory, o Newbud +30% do E2 e o Newbud 30% da Técnica sem invocar.
-const nbCfg = (X, i) => { const c = (X.inp.nbCfg || {})[i.slot] || {}, M = i.kit.nb, n = (v, d) => (v !== undefined && v !== "" && Number(v) >= 0 ? Number(v) : d); const r = { mode: c.mode === "manual" ? "manual" : "hp", max: n(c.max, 0) || M.max, casts: Math.max(1, Math.floor(n(c.casts, M.casts))), skill: n(c.skill, M.mSkill), hit: n(c.hit, M.mHit) }; i.mx = r.max; return r; };   // i.mx: máximo em uso (o expose não recebe o contexto da tela)
+const nbCfg = (X, i) => { const c = (X.inp.nbCfg || {})[i.slot] || {}, M = i.kit.nb, n = (v, d) => (v !== undefined && v !== "" && Number(v) >= 0 ? Number(v) : d); const r = { mode: c.mode === "manual" ? "manual" : "hp", max: n(c.max, 0) || M.max, skill: n(c.skill, M.mSkill), hit: n(c.hit, M.mHit) }; i.mx = r.max; return r; };   // i.mx: máximo em uso (o expose não recebe o contexto da tela)
 const nbMit = (X, def) => { const lv = Number(X.inp.enemyLv) > 0 ? Number(X.inp.enemyLv) : 80; return def > 0 ? def / (def + 200 + 10 * lv) : 0; };   // fração do dano que a DEF absorve
 const nbGain = (i, X, n, why) => {   // HP perdido pelos aliados → Newbud (ou HP do Netherwing, se ele está em campo)
   if (!(n > 0)) return; const c = nbCfg(X, i);
@@ -506,19 +507,30 @@ register({
     i.on = true; i.turns = 0; i.nwHp = c.max; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 }); if (i.ardent) { X.advance(X.unit(i.slot), 100); X.note(X.e, `↳ ${i.kit.name}: E2 · Ardent Will ×${i.ardent} · avança 100% e age antes do Netherwing`); }
     X.note(X.e, `↳ ${i.kit.name}: Ult${X.when ? " " + X.when : ""} · Newbud ${Math.round(was)} → 0 · invoca o Netherwing (SPD ${M.spd}, HP ${c.max}) · age em ${u.next.toFixed(1)} AV · ${M.turns} turnos`);
   },
-  act: (i, X) => {   // turno do Netherwing
+  act: (i, X) => {   // turno do Netherwing: a ação vem do rótulo da linha dele ("" = Breath ×1 · B = Garra · S2/S3 = Breath ×N · SA = Breath até explodir)
     const c = nbCfg(X, i), M = i.kit.nb, u = X.a, e = X.e; i.turns++;
-    let left = false, did = [];
-    for (let q = 0; q < c.casts && !left; q++) {
-      if (i.nwHp <= M.wing * c.max + 1e-9) { i.nwHp = 0; left = true; did.push("Wings Sweep the Ruins (HP ≤ 25%)"); break; }
+    const raw = String((X.inp.labels || {})[`${u.i + 1}:${u.n}`] || ""), claw = raw === "B", all = raw === "SA", cnt = claw ? 0 : all ? 99 : Math.max(1, Number(raw.slice(1)) || 1);
+    e.pick = true; e.pickName = claw ? "Garra" : all ? "Breath até explodir" : `Breath ×${cnt}`;
+    let left = false, did = [], br = 0;
+    const sweep = (why) => { left = true; i.nwHp = 0; X.attack(u.slot, "st", M.sweep - 1); did.push(`Wings Sweep the Ruins (${why}) · ${M.sweep} golpes em inimigos aleatórios`); };
+    if (claw) { X.attack(u.slot, "aoe"); did.push("Claw Splits the Veil (sem custo de HP)"); }
+    for (let q = 0; q < cnt && !left; q++) {
+      if (i.nwHp <= M.wing * c.max + 1e-9) { i.nwHp = 1; did.push("Breath Scorches → HP 1"); sweep("HP ≤ 25%: explode"); break; }
+      br++;
       if (i.ardent > 0) { i.ardent--; did.push(`Breath Scorches the Shadow (Ardent Will, sem custo de HP · ${i.ardent} restante${i.ardent === 1 ? "" : "s"})`); X.advance(X.unit(i.slot), 100); }   // E2: a pilha paga o HP e adianta a Castorice em 100%
       else { i.nwHp -= M.wing * c.max; did.push("Breath Scorches the Shadow"); }
       X.attack(u.slot, "aoe");
     }
-    e.did = did.join(" + ");
-    if (!left && i.turns >= M.turns) { left = true; did.push("Wings Sweep the Ruins (acabaram os turnos)"); }
+    if (!left && i.turns >= M.turns) sweep("acabaram os turnos");
+    e.did = br > 1 ? `Breath ×${br}${left ? " + Wings Sweep" : ""}` : did.map((t) => t.replace(/ \(.*/, "")).join(" → ");
     X.note(e, `↳ ${u.name} (turno ${i.turns}/${M.turns}): ${did.join(" → ")} · HP ${Math.round(Math.max(0, i.nwHp))}/${c.max}`);
     if (left) { X.dismiss(u); i.on = false; i.nb = 0; i.ready = false; X.note(e, `↳ ${u.name} sai de campo · ${i.kit.name}: Newbud recomeça do 0`); }
+  },
+  rowInfo: (i, X) => {   // HP dos aliados (e do Netherwing) na linha da ação, só quando mudou desde a última linha mostrada
+    const st = X.inp.stats || {}, ks = Object.keys(st).filter((q) => st[q].hp > 0); if (!ks.length) return;
+    const c = nbCfg(X, i), rows = ks.map((q) => ({ n: (X.unit(Number(q)) || {}).name || "Aliado " + q, hp: Math.round(i.hp[q] !== undefined ? i.hp[q] : st[q].hp), mx: st[q].hp }));
+    if (i.on) rows.push({ n: "Netherwing", hp: Math.round(Math.max(0, i.nwHp)), mx: c.max, nw: 1 });
+    const sig = rows.map((r) => r.n + r.hp).join("|"); if (sig === i.sig) return; i.sig = sig; X.e.hps = rows;
   },
   expose: (i, X) => { X.e.tag = i.on ? `Netherwing ${Math.round(i.nwHp)}` : `Newbud ${Math.round(i.nb)}/${i.mx || i.kit.nb.max}`; },
 });

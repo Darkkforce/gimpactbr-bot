@@ -356,6 +356,7 @@ function simulate(inp, opt) {
     flush(T);
     e0.buffs = bSnap(a);
     if (usesSP && a.k < 2) { e0.sp = sp.cur; if (ENG[a.slot]) { e0.en = r2(ENG[a.slot].cur); e0.enMax = ENG[a.slot].max; } runOwn("expose", a.slot, { e: e0 }); }   // SP exibido na ação: depois do rótulo e das regras dessa ação
+    insts.forEach((q) => { if (q.m.rowInfo) q.m.rowInfo(q, mkX(a, e0, {})); });   // rowInfo: dados extras da linha de QUALQUER ação (HP na linha do tempo)
     runX();
   }
   // truncated: a simulação parou nos limites de segurança (250 ações / 3000 passos) com ações ainda dentro do AV pedido — o resultado está incompleto
