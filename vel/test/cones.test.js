@@ -4,7 +4,7 @@ const assert = require("assert"), { simulate } = require("../engine.js"), { reso
 const eq = (id, o) => resolve(id, 0, false, undefined, undefined, o), R = (x) => Math.round(x * 100) / 100;
 // ---- lista por Caminho (o que aparece na tela para cada personagem)
 assert.deepStrictEqual(lcList(eq("sparkle")), ["ddd", "mop", "cogs", "mediation", "pastself", "bbio"], "Harmonia"); assert.deepStrictEqual(lcList(eq("tribbie")), lcList(eq("sparkle")));
-assert.deepStrictEqual(lcList(eq("rin")), ["mwc", "passkey"], "Erudição"); assert.deepStrictEqual(lcList(eq("archer")), ["river"], "Caçada"); assert.deepStrictEqual(lcList(eq("tbr")), [], "Recordação: nenhum cone cadastrado");
+assert.deepStrictEqual(lcList(eq("rin")), ["mwc", "passkey"], "Erudição"); assert.deepStrictEqual(lcList(eq("archer")), ["river"], "Caçada"); assert.deepStrictEqual(lcList(eq("tbr")), ["rainbows"], "Recordação: o cone da Hyacine (qualquer unidade da Recordação equipa)");
 assert.deepStrictEqual(lcList(eq("mortenaxblade")), ["tut"]); assert.deepStrictEqual(lcList(eq("acheron")), ["shore"]);
 Object.keys(LC).forEach((id) => { const C = LC[id]; assert(C.name && C.path && C.desc && C.apply !== undefined || id === "shore", id); if (C.sup) { assert.strictEqual(C.sup.length, 5, id + ": 5 sobreposições"); C.sup.forEach((v) => assert(C.label(v) && C.desc(v), id)); } });
 // ---- resolve: o que cada cone muda no kit (S1 e S5 conferidos nas fontes; S2–S4 pela tabela)

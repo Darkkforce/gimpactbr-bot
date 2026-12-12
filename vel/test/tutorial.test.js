@@ -3,7 +3,7 @@ const assert = require("assert"), { simulate } = require("../engine.js"), { reso
 // ---- lista de cones por Caminho
 const byPath = (p) => Object.keys(KITS).filter((k) => KITS[k].path === p), mort = "mortenaxblade";
 assert.deepStrictEqual(lcList(resolve(mort, 0, false)), ["tut"], "Mortenax (Inexistência, com Energia): Tutorial"); assert.deepStrictEqual(lcList(resolve("acheron", 0, false)), ["shore"], "Acheron: só o Along the Passing Shore (sem Energia, o Tutorial não serve)");
-assert(lcList(resolve("sparkle", 0, false)).includes("ddd") && !lcList(resolve("sparkle", 0, false)).includes("tut")); assert.deepStrictEqual(lcList(resolve("tbr", 0, false)), [], "Recordação: Caminho sem cone cadastrado → lista vazia");
+assert(lcList(resolve("sparkle", 0, false)).includes("ddd") && !lcList(resolve("sparkle", 0, false)).includes("tut")); assert.deepStrictEqual(lcList(resolve("tbr", 0, false)), ["rainbows"], "Recordação: só o cone da Recordação aparece (nenhum de outro Caminho)");
 Object.keys(LC).forEach((id) => assert(LC[id].name && LC[id].path, `${id}: nome e Caminho`));
 // ---- resolve
 const eq = (id, o) => resolve(id, 0, false, undefined, undefined, o);

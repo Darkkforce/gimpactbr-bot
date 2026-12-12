@@ -149,7 +149,9 @@ function simulate(inp, opt) {
   // Contexto que as mecânicas recebem (ação de um personagem ou de uma unidade com act). f = campos próprios da ação (L, n, kit, d…)
   const mkX = (a, e, f) => {
     const X = { a, e, L: "", n: 1, kit: KS[a.slot], d: null, sp, gain, note, enh: false, when: null, j: 0, addEnergy: gainEn, defActive, attack: (s, tg, ex, sink, kind) => attack(s, tg, ex || 0, 1, X, sink, kind), allyEnergy: (s, tg, ex, sink) => allyEnergy(s, tg, ex || 0, 1, X, sink), uses: 0, bounces: 0, agg: {}, energyOf: (s) => (ENG[s] ? ENG[s].cur : undefined), hitsOf, spdBuff: (who, f, turns, src) => spdBuff(who, f, turns, src), kitOf: (s) => KS[s],
-      inp, insts: (key) => insts.filter((q) => q.m.key === key), hooked: (h) => hooks(h), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
+      heal: (slots, fn, why) => runAll("heal", { ...X, healTargets: slots, healFn: fn, healWhy: why }), hpLost: (slot) => runAll("hpLost", { ...X, lostSlot: Number(slot) }), hpDrain: (pct, why, out) => runAll("hpDrain", { ...X, drainPct: pct, drainWhy: why, drainOut: out }),   // hpDrain: consome pct% do HP atual de todos os aliados com HP informado (out.lost/out.who recebem o resultado)
+        // heal: cura de aliados (fn({cur,max}) → HP curado) · hpLost: um aliado perdeu HP
+            inp, insts: (key) => insts.filter((q) => q.m.key === key), hooked: (h) => hooks(h), strike: (s, tg, kind) => { const Y = { ...X, attacker: s, tg, kind: kind || "F" }; hooks("allyAttack").forEach((q) => { if (q.m.key !== "fu") q.m.allyAttack(q, Y); }); }, unit: (s) => U.find((u) => u.slot === Number(s)), summon: (u, o) => summonUnit(u, curT, o), dismiss: (u) => dismissUnit(u), advance: (u, pct) => { if (u && pct > 0) advQ.push({ slots: [u.slot], pct }); }, delay: (u, pct) => { if (u && !u.dormant && pct > 0) u.next += (100 * pct) / u.spd; }, buff: (when, owner) => bApply(when, owner, curT, a.slot) };   // advance: vale quando a ação em curso termina
     return Object.assign(X, f);
   };
   // Ação de inimigo: inp.eAtk["<inimigo>:<ação>" ou "<inimigo>:*"] = [{ t: "st" | "bl" | "aoe", s: slot do alvo, e: Energia por golpe }]. Single atinge o alvo; Blast o alvo e os vizinhos; AoE todo mundo em campo.
@@ -174,6 +176,7 @@ function simulate(inp, opt) {
       });
     });
     if (txt.length) e.atk = txt.join(" · ");
+    runAll("afterEnemyAct", X);   // fim da ação do inimigo (Little Ica cura quem perdeu HP; zera o teto de conversão da Castorice)
   };
   // Turno de uma unidade com mecânica própria (Mem): m.act(inst, X) decide o que ela faz. Não gasta SP nem usa rótulos.
   const unitAct = (a, e) => { const X = mkX(a, e, {}); curX = X; curA = null; phase = "Ação"; a.inst.m.act(a.inst, X); };

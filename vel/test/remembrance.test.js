@@ -1,7 +1,7 @@
 // node vel/test/remembrance.test.js — Hyacine e Castorice (extraídos com tools/extract-kit.js + tools/wiki): reconhecimento pelo nome, SP/Energia da wiki e o Soar da Hyacine.
 const assert = require("assert"), { simulate } = require("../engine.js"), { KITS, resolve, matchKit, validate, lcList } = require("../kits.core.js");
 assert.deepStrictEqual(validate(KITS).errors, [], "catálogo válido com os dois novos"); assert.strictEqual(matchKit("Hyacine"), "hyacine"); assert.strictEqual(matchKit("castorice"), "castorice");
-assert.strictEqual(KITS.hyacine.path, "Remembrance"); assert.strictEqual(KITS.castorice.path, "Remembrance"); assert.deepStrictEqual(lcList(resolve("hyacine", 0, false)), [], "Recordação: sem cone cadastrado");
+assert.strictEqual(KITS.hyacine.path, "Remembrance"); assert.strictEqual(KITS.castorice.path, "Remembrance"); assert.deepStrictEqual(lcList(resolve("hyacine", 0, false)), ["rainbows"], "Recordação: o cone da Hyacine (Long May Rainbows Adorn the Sky) é o único cadastrado");
 const run = (id, labels, extra = {}) => simulate({ units: [{ name: "X", spd: 110, k: 0, i: 0, slot: 0, S: 0 }, { name: "Chefe", spd: 99, k: 2, i: 0, slot: 10, S: 0 }], rules: [], base: 330, names: ["X"], labels, kits: [{ slot: 0, kit: resolve(id, 0, false) }], energy: id === "hyacine" ? { startPct: 0, cfg: {} } : undefined, ...extra });
 const acts = (s) => s.ev.filter((e) => !e.mark && e.who === "X");
 // Hyacine: Básico +1 SP/+20 Energia, Skill −1 SP/+30; a 1ª invocação (Skill) regenera +15 +30 (Soar), as seguintes não
