@@ -27,7 +27,7 @@ async function abrir(arquivo, { esquema = "dark", telegram = true } = {}) {
 }
 
 // Seletor que indica "a tela principal apareceu", por página
-const PRONTA = { hub: ".app", acerto: "#base", timers: ".card", contadores: ".card", hoje: ".card", materiais: "#qc", perfil: "#uid", hoyolab: ".card" };
+const PRONTA = { hub: ".app", acerto: "#base", buffs: "#out .card", timers: ".card", contadores: ".card", hoje: ".card", materiais: "#qc", perfil: "#uid", hoyolab: ".card" };
 const URLS = { perfil: "perfil/index.html?g=genshin&u=618285856" };
 
 for (const esquema of ["dark", "light"]) {
@@ -52,11 +52,11 @@ test("navegador comum (sem Telegram): nenhuma página quebra", async () => {
   }
 });
 
-test("hub: 4 grupos, 9 ferramentas, descrições em 1 linha, recentes e link externo", async () => {
+test("hub: 4 grupos, 10 ferramentas, descrições em 1 linha, recentes e link externo", async () => {
   const { ctx, page, calls } = await abrir("index.html");
   try {
     assert.equal(await page.locator(".grupo").count(), 4);
-    assert.equal(await page.locator(".app").count(), 9);
+    assert.equal(await page.locator(".app").count(), 10);
     const cortadas = await page.$$eval(".desc", (els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
     assert.deepEqual(cortadas, [], "descrição cortada: " + cortadas);
     assert.ok(await page.locator("#recentes").isHidden());
@@ -75,6 +75,24 @@ test("acerto: atalhos 100/120/150% preenchem e marcam o botão", async () => {
     assert.equal(await page.inputValue("#base"), "120");
     assert.equal(await page.getAttribute('#atalhos [data-v="120"]', "aria-pressed"), "true");
     assert.match(await page.textContent("#need"), /38,89%/);
+  } finally { await ctx.close(); }
+});
+
+test("buffs: nível das habilidades sobe com a eidolon, eidolons aparecem e Astra Yao avisa sem Nv. 12", async () => {
+  const { ctx, page } = await abrir("buffs/index.html");
+  try {
+    await page.waitForSelector("#out .card");
+    await page.selectOption("#eid", "0");
+    assert.match(await page.textContent("#lvl"), /Skill 10 · Ult 10 · Talento 10/);
+    assert.equal(await page.locator(".fx b.e").count(), 0, "sem eidolons não mostra efeitos de eidolon");
+    await page.selectOption("#eid", "3");   // Tingyun: E3 sobe a Ult
+    assert.match(await page.textContent("#lvl"), /Skill 10 · Ult 12 · Talento 10/);
+    await page.selectOption("#eid", "6");
+    assert.match(await page.textContent("#lvl"), /Skill 12 · Ult 12 · Talento 12/);
+    assert.ok(await page.locator(".fx b.e").count() > 0, "com E6 aparecem efeitos de eidolon");
+    assert.ok(!/[{}]/.test(await page.textContent("#out")), "sem marcador {n} solto no texto");
+    await page.click('.chars button[data-id="astrayao"]');
+    assert.match(await page.textContent("#lvl"), /sem dados do Nv\. 12/);
   } finally { await ctx.close(); }
 });
 
