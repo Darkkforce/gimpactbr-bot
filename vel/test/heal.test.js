@@ -1,4 +1,4 @@
-// node vel/test/heal.test.js — cura → Newbud (Contained Dark Tide da Castorice) com a Hyacine, o Netherwing ao sair, teto de 12%, E4 e a Little Ica; E2 sem avanço na invocação.
+// node vel/test/heal.test.js — cura → Newbud (Contained Dark Tide da Castorice) com a Hyacine, o Netherwing ao sair, teto de 12%, E4, bônus de cura e a Little Ica; E2 (a Castorice age antes do Netherwing, uma vez).
 const assert = require("assert"), { simulate } = require("../engine.js"), { resolve } = require("../kits.core.js");
 const R = (x) => Math.round(x * 100) / 100;
 // Castorice (slot 0) + Hyacine (slot 1) + chefe. Números redondos: Hyacine 5000 de HP, SPD < 200 (sem bônus de SPD), alvos acima de 50% (sem bônus de ≤ 50%).
@@ -45,9 +45,17 @@ assert(/Newbud \+2800 \(2800\/34000\)/.test(notes(s, /Contained Dark Tide/)[0]),
 // com o Netherwing ainda em campo a cura vira HP DELE (Hyacine: Skill no turno em que ele está)
 s = run({ tech: true, noHy: false, labels: { "0:1": "B", "1:1": "S" }, base: 100 }); assert.strictEqual(notes(s, /Contained Dark Tide → Netherwing \+1120 de HP/).length, 1, "a cura (560 × 2) com o Netherwing em campo vira HP dele, não Newbud: " + notes(s, /Contained Dark Tide/).join(" | "));
 
-// ---- E2: a invocação só dá as pilhas — a Castorice age UMA vez no AV 0 (depois do Netherwing que gastou a pilha), não duas
+// ---- E2: a invocação adianta a Castorice 100% (ela age ANTES do Netherwing, 1 vez) e dá 2 pilhas; depois de agir ela não fica em 0 AV
 s = T({}, 2); const first = acts(s).slice(0, 3).map((e) => e.who + "@" + R(e.av));
-assert.deepStrictEqual(first.slice(0, 2), ["Netherwing@0", "Cas@0"], "Netherwing primeiro; Cas volta no mesmo AV por causa do Ardent Will: " + first.join(" "));
+assert.deepStrictEqual(first.slice(0, 2), ["Cas@0", "Netherwing@0"], "Castorice primeiro, Netherwing em seguida: " + first.join(" "));
 assert.strictEqual(acts(s).filter((e) => e.who === "Cas" && R(e.av) === 0).length, 1, "só UMA ação da Castorice no AV 0: " + first.join(" "));
 assert(R(acts(s).filter((e) => e.who === "Cas")[1].av) > 0, "a ação seguinte da Castorice já sai do AV 0");
-console.log("ok — cura → Newbud (Hyacine, Little Ica, Netherwing ao sair), teto de 12%, E4 e E2 sem avanço na invocação");
+
+// ---- Bônus de cura (stats[slot].heal, em %): soma com os bônus do kit (+25% em alvo ≤ 50% de HP, +1% por SPD acima de 200); vale para a Hyacine e para o Netherwing ao sair (bônus da Castorice)
+s = run({ stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 5000, def: 0, heal: 20 } } }); assert(/Cas \+672 · Hy \+672/.test(notes(s, /Skill cura/)[0]), "Skill 560 × (1 + 20%) = 672: " + notes(s, /Skill cura/)[0]); assert(/Newbud \+1344/.test(notes(s, /Contained Dark Tide/)[0]), "vira +1344 de Newbud");
+s = run({ hySpd: 220, casSpd: 300, stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 5000, def: 0, heal: 20 } } }); assert(/Cas \+784 · Hy \+784/.test(notes(s, /Skill cura/)[0]), "SPD 220 (+20%) + bônus 20% somam: 560 × 1,4 = 784: " + notes(s, /Skill cura/)[0]);
+s = run({ hySpd: 220, casSpd: 300 }); assert(/Cas \+672 · Hy \+672/.test(notes(s, /Skill cura/)[0]), "sem o campo só o +20% do SPD: 560 × 1,2 = 672: " + notes(s, /Skill cura/)[0]);
+s = run({ stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 5000, def: 0, heal: "" } } }); assert(/Cas \+560 · Hy \+560/.test(notes(s, /Skill cura/)[0]), "campo vazio = 0%: " + notes(s, /Skill cura/)[0]);
+s = run({ eid: 4, stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 5000, def: 0, heal: 20 } } }); assert(/Cas \+806 · Hy \+806/.test(notes(s, /Skill cura/)[0]), "o bônus de quem cura (20%) e o E4 de quem recebe (20%) são multiplicativos entre si: 560 × 1,2 × 1,2 = 806,4: " + notes(s, /Skill cura/)[0]);
+s = run({ tech: true, noHy: true, stats: { 0: { hp: 10000, def: 0, heal: 50 }, 1: { hp: 10000, def: 0 } }, labels: { "0:1": "B", "11:1": "SA" }, base: 120 }); assert(/Cas \+2100 · Hy \+2100/.test(notes(s, /ao sair cura os aliados/)[0]), "Netherwing ao sair: 1400 × (1 + 50% da Castorice) = 2100: " + notes(s, /ao sair cura os aliados/)[0]);
+console.log("ok — cura → Newbud (Hyacine, Little Ica, Netherwing ao sair), teto de 12%, E4, bônus de cura e E2 (a Castorice age antes do Netherwing)");

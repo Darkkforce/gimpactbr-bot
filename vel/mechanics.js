@@ -176,18 +176,20 @@ register({
 //  · inp.memoGone[slot] = n: a Little Ica é derrotada depois da ação nº n da Hyacine → a Hyacine avança `back`% (Fall, Then Take Wing) e a próxima Skill/Ult a invoca de novo (+each).
 //    Sem isso ela fica em campo até o fim (o HP dela e a cura que ela gasta não são modelados).
 //  · CURA (kit.soar.sP/sF · uP/uF · iP/iF): a Skill cura todos os aliados (sP% do HP máx. da Hyacine + sF), a Ult cura (uP% + uF) e a Little Ica, em campo, cura quem perdeu HP (iP% + iF) depois de qualquer ação (e, em After Rain,
-//    cura todos de novo). +low% se o alvo está com ≤ 50% do HP; +halt% por 1 de SPD acima de 200 (até 200). Usa o HP máx. que você informa no card Kits (HP/DEF); a cura só importa para quem a aproveita (Castorice: vira Newbud).
+//    cura todos de novo). + Bônus de cura do card (inp.stats[slot].heal, %); +low% se o alvo está com ≤ 50% do HP; +halt% por 1 de SPD acima de 200 (até 200) — tudo soma. Valores = Skill/Ult nv. 10 e Talent do memoespírito nv. 6 (máx. sem eidolons). Usa o HP máx. que você informa no card Kits (HP/DEF); a cura só importa para quem a aproveita (Castorice: vira Newbud).
 const soarSummon = (i, X) => {
   if (i.on) return; i.on = true; const S = i.kit.soar;
   const g = X.addEnergy(i.slot, S.each + (i.sum === 0 ? S.first : 0), true); i.sum++;
   if (g) X.note(X.e, `↳ ${i.kit.name}: Soar, Unto the Sunlight +${r2(g)} de Energia (invocou a Little Ica)`);
 };
 const allyList = (X) => [0, 1, 2, 3].filter((s) => X.unit(s));
-const hyHeal = (i, X, pct, flat, why, targets) => {   // cura da Hyacine ou da Little Ica: (pct% do HP máx. dela + flat) × (1 + bônus de cura)
+const healBonus = (X, slot) => Math.max(0, Number(((X.inp.stats || {})[slot] || {}).heal) || 0) / 100;   // Bônus de cura (Outgoing Healing Boost) informado no card Kits → HP/DEF/Cura, em %: soma com os bônus condicionais do kit
+const hyHeal = (i, X, pct, flat, why, targets) => {   // cura da Hyacine ou da Little Ica: (pct% do HP máx. dela + flat) × (1 + bônus de cura do card + bônus condicionais)
   const S = i.kit.soar, hy = Number(((X.inp.stats || {})[i.slot] || {}).hp);
   if (!(hy > 0)) { if (!i.warnHp && X.insts("nb").length) { i.warnHp = true; X.note(X.e, `⚠ ${i.kit.name}: informe o HP máx. dela (card Kits → HP/DEF) para a cura dela virar Newbud`); } return; }
   const u = X.unit(i.slot), halt = Math.min(200, Math.max(0, (u ? u.spd : 0) - 200)) * (S.halt || 0) / 100, base = (pct / 100) * hy + flat;
-  X.heal(targets, ({ cur, max }) => base * (1 + (cur <= max * 0.5 ? (S.low || 0) / 100 : 0) + halt), why);
+  const hb = healBonus(X, i.slot);
+  X.heal(targets, ({ cur, max }) => base * (1 + hb + (cur <= max * 0.5 ? (S.low || 0) / 100 : 0) + halt), why);
 };
 const flushIca = (i, X) => {   // Take Sky in Hand: a Little Ica cura quem perdeu HP depois de qualquer ação (e, em After Rain, todos os aliados)
   const lost = Object.keys(i.pend).map(Number); if (!i.on || !lost.length) return; i.pend = {};
@@ -497,7 +499,7 @@ function zoneCharge(i, X, n, why) {
 // • O Netherwing é uma unidade na barra de ações (SPD 165, até 3 turnos) e cada turno dele escolhe pelo botão da linha: Breath ×1 (padrão), Garra (Claw Splits the Veil, sem custo de HP), Breath ×2/×3 ou Breath até explodir (rótulos "", B, S2, S3, SA em inp.labels["i+1:n"]). Cada Breath gasta 25% do HP máx. dele; com HP ≤ 25% o Breath vai a HP 1 e vira Wings Sweep (explode: 6 golpes em inimigos aleatórios) e ele sai. Depois do 3º turno sai também. Quando sai, o Newbud recomeça do zero.
 // rowInfo (hook novo): X.e.hps = HP dos aliados e do Netherwing na linha da ação (só quando mudou).
 // • Técnica (kit.tech): no início da luta invoca o Netherwing (avança 100%, HP atual = 50% do Newbud máx.) e gasta 40% do HP atual dos aliados (vira HP do Netherwing). Boneclaw (Skill com o Netherwing em campo) é Joint Attack: a Skill vira AoE e o Netherwing também ataca em todos.
-// • E2 (kit.nb.ardent): ao invocar o Netherwing (Ult ou Técnica) ela só GANHA 2 pilhas de Ardent Will (a invocação não adianta a Castorice; quem avança 100% é o Netherwing). Cada Breath Scorches que usa uma pilha não gasta HP do Netherwing e adianta a ação da Castorice em 100%.
+// • E2 (kit.nb.ardent): ao invocar o Netherwing (Ult ou Técnica) a Castorice avança 100% (age ANTES dele, 1× por invocação) e GANHA 2 pilhas de Ardent Will. Cada pilha paga o HP de um Breath Scorches (2 Breaths grátis por invocação; as sobras somem quando ele sai). O Breath com pilha NÃO a adianta de novo (ela não fica em 0 AV); kit.nb.ardentAdv = 1 religa esse avanço por pilha.
 // • Cura (Contained Dark Tide, traço A2): a cura recebida pelos aliados (menos o Netherwing) vira Newbud (100% do HP de fato curado) ou, com o Netherwing em campo, HP dele. Cada aliado acumula no máx. 12% do Newbud máx. por janela; a janela zera depois que QUALQUER unidade age. E4 (kit.nb.inHeal): +20% de cura recebida. A cura vem de X.heal (Hyacine: Skill, Ult e Little Ica; o próprio Netherwing ao sair: exitPct% do HP máx. da Castorice + exitFlat). Só vale no modo HP (precisa do HP dos aliados).
 // Não modelados: Mooncocoon (o Netherwing leva 500% do dano), dano e Territory, o Newbud +30% do E2 e o Newbud 30% da Técnica sem invocar.
 const nbCfg = (X, i) => { const c = (X.inp.nbCfg || {})[i.slot] || {}, M = i.kit.nb, n = (v, d) => (v !== undefined && v !== "" && Number(v) >= 0 ? Number(v) : d); const r = { mode: c.mode === "manual" ? "manual" : "hp", max: n(c.max, 0) || M.max, skill: n(c.skill, M.mSkill), hit: n(c.hit, M.mHit) }; i.mx = r.max; return r; };   // i.mx: máximo em uso (o expose não recebe o contexto da tela)
@@ -523,8 +525,8 @@ register({
   start: (i, X) => {   // Técnica: o Netherwing já entra no início da luta
     if (!i.kit.tech) return;
     const c = nbCfg(X, i), M = i.kit.nb, u = i.units.nw;
-    i.on = true; i.turns = 0; i.nwHp = c.max * 0.5; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 });   // só o Netherwing avança 100%; o E2 dá as pilhas de Ardent Will (o avanço da Castorice vem de cada Breath que usa uma)
-    X.note(X.e, `↳ ${i.kit.name}: Técnica · invoca o Netherwing no início (SPD ${M.spd}, HP ${Math.round(i.nwHp)}/${c.max}, age em ${u.next.toFixed(1)} AV)${i.ardent ? ` · Ardent Will ×${i.ardent} (E2)` : ""}`);
+    i.on = true; i.turns = 0; i.nwHp = c.max * 0.5; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 }); if (i.ardent) X.advance(X.unit(i.slot), 100);   // E2: o Netherwing avança 100% e a Castorice também (age ANTES dele, 1× por invocação) e ganha as 2 pilhas de Ardent Will
+    X.note(X.e, `↳ ${i.kit.name}: Técnica · invoca o Netherwing no início (SPD ${M.spd}, HP ${Math.round(i.nwHp)}/${c.max}, age em ${u.next.toFixed(1)} AV)${i.ardent ? ` · E2: Ardent Will ×${i.ardent} · a Castorice avança 100% e age antes dele` : ""}`);
     if (c.mode === "manual") nbGain(i, X, c.max * c.skill / 100, "Técnica gasta HP dos aliados");
     else { const r = nbDrain(i, X, M.bone); if (r.who.length) { X.note(X.e, `↳ ${i.kit.name}: Técnica gasta ${M.bone}% do HP atual (${r.who.join(" · ")})`); nbGain(i, X, r.lost, "HP gasto pela Técnica"); } else X.note(X.e, `⚠ ${i.kit.name}: a Técnica gasta HP dos aliados, mas nenhum tem HP informado (campo “HP/DEF” no card Kits)`); }
   },
@@ -569,7 +571,7 @@ register({
     if (i.nb < c.max - 1e-9 && !i.on) { X.e.ushort = true; X.note(X.e, `⚠ ${i.kit.name}: Ult sem Newbud suficiente (${Math.round(i.nb)}/${c.max})`); }
     const was = i.nb; i.nb = 0; i.ready = false;
     const u = i.units.nw; if (i.on) { X.note(X.e, `↳ ${i.kit.name}: Ult com o Netherwing em campo — nada muda`); return; }
-    i.on = true; i.turns = 0; i.nwHp = c.max; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 }); if (i.ardent) X.note(X.e, `↳ ${i.kit.name}: E2 · Ardent Will ×${i.ardent} (cada Breath que usa uma pilha adianta a Castorice 100%)`);
+    i.on = true; i.turns = 0; i.nwHp = c.max; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 }); if (i.ardent) { X.advance(X.unit(i.slot), 100); X.note(X.e, `↳ ${i.kit.name}: E2 · Ardent Will ×${i.ardent} (2 Breaths sem custo de HP nesta invocação) · avança 100% e age antes do Netherwing`); }
     X.note(X.e, `↳ ${i.kit.name}: Ult${X.when ? " " + X.when : ""} · Newbud ${Math.round(was)} → 0 · invoca o Netherwing (SPD ${M.spd}, HP ${c.max}) · age em ${u.next.toFixed(1)} AV · ${M.turns} turnos`);
   },
   act: (i, X) => {   // turno do Netherwing: a ação vem do rótulo da linha dele ("" = Breath ×1 · B = Garra · S2/S3 = Breath ×N · SA = Breath até explodir)
@@ -582,16 +584,16 @@ register({
     for (let q = 0; q < cnt && !left; q++) {
       if (i.nwHp <= M.wing * c.max + 1e-9) { i.nwHp = 1; did.push("Breath Scorches → HP 1"); sweep("HP ≤ 25%: explode"); break; }
       br++;
-      if (i.ardent > 0) { i.ardent--; did.push(`Breath Scorches the Shadow (Ardent Will, sem custo de HP · ${i.ardent} restante${i.ardent === 1 ? "" : "s"})`); X.advance(X.unit(i.slot), 100); }   // E2: a pilha paga o HP e adianta a Castorice em 100%
+      if (i.ardent > 0) { i.ardent--; did.push(`Breath Scorches the Shadow (Ardent Will, sem custo de HP · ${i.ardent} restante${i.ardent === 1 ? "" : "s"})`); if (M.ardentAdv) X.advance(X.unit(i.slot), 100); }   // E2: a pilha só paga o HP do Breath; o avanço de 100% já foi dado na invocação (ardentAdv: 1 no kit faz cada pilha adiantar de novo)
       else { i.nwHp -= M.wing * c.max; did.push("Breath Scorches the Shadow"); }
       X.attack(u.slot, "aoe");
     }
     if (!left && i.turns >= M.turns) sweep("acabaram os turnos");
     e.did = br > 1 ? `Breath ×${br}${left ? " + Wings Sweep" : ""}` : did.map((t) => t.replace(/ \(.*/, "")).join(" → ");
     X.note(e, `↳ ${u.name} (turno ${i.turns}/${M.turns}): ${did.join(" → ")} · HP ${Math.round(Math.max(0, i.nwHp))}/${c.max}`);
-    if (left) { X.dismiss(u); i.on = false; i.nb = 0; i.ready = false; X.note(e, `↳ ${u.name} sai de campo · ${i.kit.name}: Newbud recomeça do 0`);
+    if (left) { X.dismiss(u); i.on = false; i.nb = 0; i.ready = false; i.ardent = 0; X.note(e, `↳ ${u.name} sai de campo · ${i.kit.name}: Newbud recomeça do 0`);
       const cm = Number(((X.inp.stats || {})[i.slot] || {}).hp), ex = i.kit.nb.exitFlat !== undefined ? (i.kit.nb.exitPct / 100) * cm + i.kit.nb.exitFlat : 0;   // Netherwing some: cura exitPct% do HP máx. da Castorice + exitFlat em todos (Mooncocoon não modelado)
-      if (cm > 0 && ex > 0) X.heal([0, 1, 2, 3].filter((s) => X.unit(s)), () => ex, `${u.name} ao sair cura os aliados`);
+      if (cm > 0 && ex > 0) { const hb = healBonus(X, i.slot); X.heal([0, 1, 2, 3].filter((s) => X.unit(s)), () => ex * (1 + hb), `${u.name} ao sair cura os aliados`); }
     }
     i.conv = {};   // a ação do Netherwing também encerra a janela do teto de conversão
   },

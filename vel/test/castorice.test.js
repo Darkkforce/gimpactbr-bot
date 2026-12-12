@@ -44,27 +44,32 @@ assert(/Técnica · invoca o Netherwing no início \(SPD 165, HP 10000\/20000/.t
 assert(/Técnica gasta 40%/.test(notes(s, /gasta/)[0]) && /Netherwing \+6000 de HP \(16000\/20000\)/.test(notes(s, /Netherwing \+/)[0]), "40% de 10000+5000 = 6000 vira HP do Netherwing: " + notes(s, /Netherwing \+/)[0]);
 assert.strictEqual(s.ev.filter((e) => !e.mark)[0].who, "Netherwing", "o Netherwing age primeiro (avanço de 100%)"); assert.strictEqual(R(s.ev.filter((e) => !e.mark)[0].av), 0, "no AV 0");
 s = run({ stats: { 0: { hp: 10000, def: 0 } }, labels: { "0:1": "B" } }); assert.strictEqual(notes(s, /Técnica/).length, 0, "sem a Técnica marcada não invoca");
-// ---- E2 + Técnica: a invocação só dá as pilhas de Ardent Will; quem avança a Castorice é o Breath que usa uma pilha (não a invocação)
-const T2 = (eid, lb) => run({ tech: true, eid, stats: { 0: { hp: 10000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "B", "0:2": "B", ...lb }, base: 300 }), seq = (sim) => sim.ev.filter((e) => !e.mark).slice(0, 3).map((e) => e.who + "@" + R(e.av));
-let first = seq(T2(2, {})); assert.deepStrictEqual(first.slice(0, 2), ["Netherwing@0", "Cas@0"], "com E2 o Netherwing age primeiro e o Breath (Ardent Will) devolve a vez à Castorice no mesmo AV: " + first.join(" "));
-first = seq(T2(2, { "11:1": "B" })); assert.strictEqual(first[0], "Netherwing@0"); assert(R(Number(first[1].split("@")[1])) > 0, "com a Garra (sem Breath) nenhuma pilha é gasta e a invocação sozinha não adianta a Castorice: " + first.join(" "));
+// ---- E2 + Técnica: a invocação adianta a Castorice 100% (ela age ANTES do Netherwing, 1 vez) e dá 2 pilhas de Ardent Will; depois de agir ela NÃO continua em 0 AV
+const T2 = (eid, lb) => run({ tech: true, eid, stats: { 0: { hp: 10000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "B", "0:2": "B", ...lb }, base: 300 }), seq = (sim) => sim.ev.filter((e) => !e.mark).slice(0, 4).map((e) => e.who + "@" + R(e.av));
+let first = seq(T2(2, {})); assert.deepStrictEqual(first.slice(0, 2), ["Cas@0", "Netherwing@0"], "com E2 a Castorice age primeiro e o Netherwing em seguida, os dois no AV 0: " + first.join(" "));
+assert(R(Number(first[2].split("@")[1])) > 0, "depois do Netherwing a Castorice NÃO volta ao AV 0 (o Breath com Ardent Will não a adianta de novo): " + first.join(" "));
+first = seq(T2(2, { "11:1": "B" })); assert.deepStrictEqual(first.slice(0, 2), ["Cas@0", "Netherwing@0"], "o avanço é da invocação: vale mesmo com a Garra (sem Breath): " + first.join(" ")); assert(R(Number(first[2].split("@")[1])) > 0, first.join(" "));
 first = seq(T2(0, {})); assert.strictEqual(first[0], "Netherwing@0"); assert(R(Number(first[1].split("@")[1])) > 0, "sem E2 a Castorice age depois, no AV dela: " + first.join(" "));
-{ const c0 = T2(2, {}).ev.filter((e) => !e.mark && e.who === "Cas"); assert.strictEqual(c0.filter((e) => R(e.av) === 0).length, 1, "só UMA ação da Castorice no AV 0 (a 1ª, depois do Netherwing), não duas: " + seq(T2(2, {})).join(" ")); }
-// ---- E2 + Ult: a invocação não adianta a Castorice (o avanço vem do Breath que usa a pilha)
-{ const o = { cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 400 }, casAtNw = (sim) => { const l = sim.ev.filter((e) => !e.mark), k = l.findIndex((e) => e.who === "Netherwing"); return l.slice(0, k).filter((e) => e.who === "Cas" && Math.abs(e.av - l[k].av) < 1e-6).length; };
-  assert.strictEqual(casAtNw(run({ ...o, eid: 0 })), 1, "sem E2: só a ação da Ult antes do Netherwing"); assert.strictEqual(casAtNw(run({ ...o, eid: 2 })), 1, "E2: a invocação não a adianta — continua só a ação da Ult antes do Netherwing"); }
+{ const c0 = T2(2, {}).ev.filter((e) => !e.mark && e.who === "Cas"); assert.strictEqual(c0.filter((e) => R(e.av) === 0).length, 1, "só UMA ação da Castorice no AV 0: " + seq(T2(2, {})).join(" ")); }
+// ---- E2 + Ult: a invocação adianta a Castorice (age antes do Netherwing) e ela não volta ao AV do Netherwing por causa dos Breaths
+{ const o = { cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 400, labels: { "0:1": "S", "0:2": "B", "0:3": "B", "0:4": "B", "11:1": "S2" } }, casAtNw = (sim) => { const l = sim.ev.filter((e) => !e.mark), k = l.findIndex((e) => e.who === "Netherwing"); return l.slice(0, k).filter((e) => e.who === "Cas" && Math.abs(e.av - l[k].av) < 1e-6).length; }, casAfter = (sim) => { const l = sim.ev.filter((e) => !e.mark), k = l.findIndex((e) => e.who === "Netherwing"); return l.slice(k + 1).filter((e) => e.who === "Cas" && Math.abs(e.av - l[k].av) < 1e-6).length; };
+  assert.strictEqual(casAtNw(run({ ...o, eid: 0 })), 1, "sem E2: só a ação da Ult antes do Netherwing"); assert.strictEqual(casAtNw(run({ ...o, eid: 2 })), 2, "E2: a ação da Ult e mais uma (o avanço da invocação) antes do Netherwing");
+  assert.strictEqual(casAfter(run({ ...o, eid: 2 })), 0, "depois do Netherwing ela NÃO continua no mesmo AV (2 Breaths com Ardent Will não a adiantam de novo)"); }
+// ---- E2: 2 Breath Scorches sem custo de HP, 1 vez por invocação (as pilhas não passam para a invocação seguinte); o avanço da Castorice é o da invocação
+const e2 = (eid, lb) => run({ eid, cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 500, labels: { "0:1": "S", "0:2": "B", "0:3": "B", "0:4": "B", "11:1": "S2", ...lb } });
+const w0 = e2(0), w2 = e2(2);
+assert((notes(w2, /Ardent Will, sem custo de HP/).join(" ").match(/Ardent Will, sem custo de HP/g) || []).length === 2, "2 lances com Ardent Will: " + notes(w2, /Ardent Will/).join(" | ")); assert(/HP 1000\/1000/.test(notes(w2, /turno 1\/3/)[0]), "o HP do Netherwing não cai: " + notes(w2, /turno 1\/3/)[0]);
+assert(/HP 500\/1000/.test(notes(w0, /turno 1\/3/)[0]), "sem E2 gasta 2 × 25%: " + notes(w0, /turno 1\/3/)[0]);
+const nextCas = (sim) => { const evs = sim.ev.filter((e) => !e.mark), k = evs.findIndex((e) => e.who === "Netherwing"); return evs.slice(k).find((e) => e.who === "Cas").av; };   // 1ª ação da Castorice depois da 1ª do Netherwing
+assert.strictEqual(R(nextCas(w2)), R(nextCas(w0)), "os Breaths com Ardent Will não adiantam a Castorice de novo: " + R(nextCas(w2)) + " vs " + R(nextCas(w0)));
+{ const o2 = e2(2, { "11:1": "B" }); assert(!/Ardent Will/.test(notes(o2, /turno 1\/3/)[0]), "com a Garra no 1º turno nenhuma pilha é gasta: " + notes(o2, /turno 1\/3/)[0]); assert(/Ardent Will/.test(notes(o2, /turno 2\/3/)[0]), "as 2 pilhas ficam para os Breaths seguintes: " + notes(o2, /turno 2\/3/)[0]); }
+// 2ª invocação (Técnica + Ult): ganha 2 pilhas de novo; só 2 Breaths grátis por invocação
+{ const g = run({ tech: true, eid: 2, stats: { 0: { hp: 10000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "B", "11:1": "SA" }, base: 300 }); const ar = notes(g, /Ardent Will, sem custo de HP/).join(" ").match(/Ardent Will, sem custo de HP/g) || []; assert.strictEqual(ar.length, 2, "Técnica: só 2 Breaths grátis (os demais gastam HP): " + ar.length); }
 // ---- HP na linha do tempo (rowInfo): aliados + Netherwing, só quando mudou
 s = run({ stats: { 0: { hp: 10000, def: 0 }, 1: { hp: 5000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "S", "0:2": "B" }, base: 300 });
 const hpe = s.ev.filter((e) => !e.mark && e.hps); assert(hpe.length >= 2, "linhas com HP: " + hpe.length); assert.deepStrictEqual(hpe[0].hps.map((r) => [r.n, r.hp, r.mx]), [["Cas", 10000, 10000], ["Ali", 5000, 5000]], "1ª linha mostra o HP inicial");
 assert(hpe.some((e) => e.hps.some((r) => r.n === "Cas" && r.hp === 7000)), "depois da Skill: 30% a menos"); assert(s.ev.filter((e) => !e.mark).length > hpe.length, "linhas sem mudança não repetem o HP");
 s = run({ cfg: { 0: M0 }, ultList: ULT, base: 500, stats: { 0: { hp: 10000, def: 0 } } }); assert(s.ev.some((e) => e.hps && e.hps.some((r) => r.nw)), "o Netherwing aparece na lista de HP");
 s = run({}); assert(!s.ev.some((e) => e.hps), "sem HP informado não aparece nada");
-// ---- E2 (Ardent Will ×2): 2 Breath Scorches sem custo de HP, cada um adianta a Castorice em 100%
-const e2 = (eid) => run({ eid, cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 500, labels: { "0:1": "S", "0:2": "B", "0:3": "B", "0:4": "B", "11:1": "S2" } });
-const w0 = e2(0), w2 = e2(2);
-assert((notes(w2, /Ardent Will, sem custo de HP/).join(" ").match(/Ardent Will, sem custo de HP/g) || []).length === 2, "2 lances com Ardent Will: " + notes(w2, /Ardent Will/).join(" | ")); assert(/HP 1000\/1000/.test(notes(w2, /turno 1\/3/)[0]), "o HP do Netherwing não cai: " + notes(w2, /turno 1\/3/)[0]);
-assert(/HP 500\/1000/.test(notes(w0, /turno 1\/3/)[0]), "sem E2 gasta 2 × 25%: " + notes(w0, /turno 1\/3/)[0]);
-const nextCas = (sim) => { const evs = sim.ev.filter((e) => !e.mark), k = evs.findIndex((e) => e.who === "Netherwing"); return evs.slice(k).find((e) => e.who === "Cas").av; };   // 1ª ação da Castorice depois da 1ª do Netherwing
-assert(nextCas(w2) < nextCas(w0), "Ardent Will adianta a Castorice: " + R(nextCas(w2)) + " vs " + R(nextCas(w0)));
 console.log(notes(s, /Netherwing|Boneclaw|Newbud|Ult/).slice(0, 12).join("\n"));
 console.log("ok — Castorice: Newbud por HP/manual, conta de DEF, Ult e Netherwing");
