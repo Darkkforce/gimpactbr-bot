@@ -46,8 +46,10 @@ h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 14px;font-size:.9rem}
 <p class="lab" id="lab-per">Personagem</p>
 <div class="chars" id="chars" role="group" aria-labelledby="lab-per"></div>
 <label class="ctl">Eidolon <select id="eid" aria-label="Eidolon"></select></label>
+<div id="selbox"></div>
 <p class="sub" id="lvl"></p>
 <div id="out"></div>
+<p class="nota" id="notaeu" hidden>Euforia: valores como na descrição simples da wiki Anti-Idle (v4.7.55). Punchline, Certified Banger, Bliss e Party Trick ficam com o nome do jogo; &quot;Euforia ascendida&quot; é a Aha com Faces of Elation ativo; Merrymake é o bônus especial de DMG de Euforia.</p>
 <p class="nota">Habilidades no Nv. 10; as eidolons E3/E5 sobem para o Nv. 12. Fonte: nanoka, com números conferidos no dataset do jogo.</p>
 </main>
 <script src="data.js"></script>
@@ -56,7 +58,7 @@ h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 14px;font-size:.9rem}
   const G = (i) => document.getElementById(i), ALVO = { time: "Time", aliado: "Um aliado", inimigos: "Inimigos", si: "Só nele(a)" }, NV = { S: "Skill", U: "Ult", T: "Talento" };
   const q = new URLSearchParams(location.search);
   const B = window.BUFFS, CAM = window.CAMINHOS || [], cam = (b) => b.p || "outros", ultimo = {}; // ultimo: último personagem aberto em cada caminho
-  let cur = (B.find((b) => b.id === q.get("c")) || B[0]).id, eid = Math.min(6, Math.max(0, Number(q.get("e")) || 6));
+  let cur = (B.find((b) => b.id === q.get("c")) || B[0]).id, ode = q.get("o") || "", eid = Math.min(6, Math.max(0, Number(q.get("e")) || 6));
   // Só aparecem caminhos que têm personagem, na ordem de window.CAMINHOS (os que não estão lá vão para o fim).
   const caminhos = () => {
     const usados = [...new Set(B.map(cam))], nome = (id) => (CAM.find((c) => c.id === id) || {}).n || (id === "outros" ? "Outros" : id), pos = (id) => { const i = CAM.findIndex((c) => c.id === id); return i < 0 ? 999 : i; };
@@ -71,16 +73,22 @@ h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 14px;font-size:.9rem}
     ultimo[cam(c)] = c.id;
     G("paths").innerHTML = caminhos().map((p) => `<button type="button" data-p="${esc(p.id)}" aria-pressed="${p.id === cam(c)}">${esc(p.n)}</button>`).join("");
     G("chars").innerHTML = B.filter((b) => cam(b) === cam(c)).map((b) => `<button type="button" data-id="${esc(b.id)}" aria-pressed="${b.id === cur}">${esc(b.n)}</button>`).join("");
-    const fx = c.fx.filter((f) => !/^E\d$/.test(f[0]) || Number(f[0][1]) <= eid);
+    const porEid = c.fx.filter((f) => !/^E\d$/.test(f[0]) || Number(f[0][1]) <= eid);   // rótulos só dos efeitos que já valem nesta eidolon
+    const rot = c.sel ? [...new Set(porEid.map((f) => f[4]).filter(Boolean))] : [];
+    if (!rot.includes(ode)) ode = "";
+    G("selbox").innerHTML = rot.length ? `<p class="lab" id="lab-sel">${esc(c.sel)}</p><div class="chars" id="sel" role="group" aria-labelledby="lab-sel">${["", ...rot].map((r) => `<button type="button" data-o="${esc(r)}" aria-pressed="${r === ode}">${r ? esc(r) : "Todas"}</button>`).join("")}</div>` : "";
+    G("notaeu").hidden = cam(c) !== "euforia";
+    const fx = porEid.filter((f) => !ode || !f[4] || f[4] === ode);
     G("out").innerHTML = ["time", "aliado", "inimigos", "si"].map((a) => {
       const l = fx.filter((f) => f[1] === a);
       return l.length ? `<section class="grp"><h2>${ALVO[a]}</h2><div class="card">${l.map((f) => `<div class="fx"><b class="${f[0][0] === "E" ? "e" : ""}">${esc(f[0])}</b><p>${esc(txt(c, f))}</p></div>`).join("")}</div></section>` : "";
     }).join("") || '<div class="card">Nada para este filtro.</div>';
-    G("lvl").textContent = c.nolv ? "Valores no Nv. 10 (sem dados do Nv. 12 para este personagem)." : "Nível das habilidades: " + ["S", "U", "T"].map((k) => NV[k] + " " + (c.lv[k] && eid >= c.lv[k] ? 12 : 10)).join(" · ");
-    history.replaceState(null, "", "?c=" + encodeURIComponent(cur) + (eid === 6 ? "" : "&e=" + eid));
+    G("lvl").textContent = typeof c.nolv === "string" ? c.nolv : c.nolv ? "Valores no Nv. 10 (sem dados do Nv. 12 para este personagem)." : "Nível das habilidades: " + ["S", "U", "T"].map((k) => NV[k] + " " + (c.lv[k] && eid >= c.lv[k] ? 12 : 10)).join(" · ");
+    history.replaceState(null, "", "?c=" + encodeURIComponent(cur) + (eid === 6 ? "" : "&e=" + eid) + (ode ? "&o=" + encodeURIComponent(ode) : ""));
   }
-  G("paths").onclick = (e) => { const b = e.target.closest("button"); if (b) { const p = b.dataset.p; cur = ultimo[p] || B.find((x) => cam(x) === p).id; draw(); } };
-  G("chars").onclick = (e) => { const b = e.target.closest("button"); if (b) { cur = b.dataset.id; draw(); } };
+  G("paths").onclick = (e) => { const b = e.target.closest("button"); if (b) { const p = b.dataset.p; cur = ultimo[p] || B.find((x) => cam(x) === p).id; ode = ""; draw(); } };
+  G("chars").onclick = (e) => { const b = e.target.closest("button"); if (b) { cur = b.dataset.id; ode = ""; draw(); } };
+  G("selbox").onclick = (e) => { const b = e.target.closest("button"); if (b) { ode = b.dataset.o; draw(); } };
   draw();
 })();
 </script>

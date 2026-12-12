@@ -122,6 +122,33 @@ test("buffs: botões de caminho mostram só os personagens do caminho e lembram 
   } finally { await ctx.close(); }
 });
 
+test("buffs: caminho Euforia lista os personagens e os botões de Ode filtram a Cyrene", async () => {
+  const { ctx, page } = await abrir("buffs/index.html?c=aha");
+  try {
+    await page.waitForSelector("#out .card");
+    assert.equal(await page.getAttribute('#paths [data-p="euforia"]', "aria-pressed"), "true");
+    assert.equal(await page.locator('.chars button[data-id="pearl"]').count(), 1);
+    assert.ok(!/[{}]/.test(await page.textContent("#out")), "sem marcador {n} solto no texto");
+    // Aha: o E2 vira um botão por personagem (e só aparece com E2 ou mais)
+    assert.equal(await page.locator("#sel button").count(), 9, "Todas + 8 personagens");
+    await page.click('#sel [data-o="Sparxie"]');
+    assert.match(await page.textContent("#out"), /Sparxie \(Euforia ascendida\)/);
+    assert.doesNotMatch(await page.textContent("#out"), /Pearl \(Euforia ascendida\)/);
+    await page.selectOption("#eid", "1");
+    assert.equal(await page.locator("#selbox button").count(), 0, "sem E2 não há botões");
+    await page.goto(base + "buffs/index.html?c=cyrene");
+    await page.waitForSelector("#sel button");
+    const todas = await page.locator(".fx").count();
+    await page.click('#sel [data-o="Aglaea"]');
+    assert.ok(await page.locator(".fx").count() < todas, "escolher uma Ode esconde as outras");
+    assert.match(await page.textContent("#out"), /Ode to Romance/);
+    assert.doesNotMatch(await page.textContent("#out"), /Ode to Passage/);
+    assert.equal(await page.getAttribute('#sel [data-o="Aglaea"]', "aria-pressed"), "true");
+    await page.click('.chars button[data-id="evernight"]');
+    assert.equal(await page.locator("#selbox button").count(), 0, "trocar de personagem limpa a Ode");
+  } finally { await ctx.close(); }
+});
+
 test("timers: ordenados por término, data/hora padrão, atalhos e MainButton nativo", async () => {
   const { ctx, page, calls } = await abrir("timers/index.html");
   try {
