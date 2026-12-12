@@ -26,6 +26,7 @@ const vonCount = (ts) => ts.reduce((a, t) => a + t.split("+").reduce((b, p) => {
 function advOf(ini, av) {
   const it = ini.trim().split(/[\s+]+/).filter(Boolean), at = av.trim().split(/\s+/).filter(Boolean);
   if (vonCount(at) > 0) return { err: "Vonwacq vai no campo “início”." };
+  if (it.filter((t) => /^vonwacq$/i.test(t)).length > 1) return { err: "Cada personagem usa o Vonwacq uma vez só (2 peças): escreva “vonwacq” uma vez no campo dele." };
   let S = 0;
   for (const t of it) { const n = START[t.toLowerCase()] ?? Number(t); if (!Number.isFinite(n) || n < 0) return { err: `avanço de início inválido: ${t}` }; S += n; }
   const fw = at.flatMap(tok).slice(0, MAXF), pre = [0]; fw.forEach((f) => pre.push(pre[pre.length - 1] + f));
@@ -70,7 +71,7 @@ function compute(f) {
   const hasC = String(f.ciclos).trim() !== "", cIn = hasC ? Number(f.ciclos) : 1;
   const RL = f.RL; if (RL.err) return { err: RL.err, rules: true };
   const itoks = String(f.ini).trim().split(/[\s+]+/).filter(Boolean);
-  if (itoks.filter((t) => /^vonwacq$/i.test(t)).length > 1) return { err: "Vonwacq só pode estar equipado em 1 personagem." };
+  if (itoks.filter((t) => /^vonwacq$/i.test(t)).length > 1) return { err: "Cada personagem usa o Vonwacq uma vez só (2 peças): escreva “vonwacq” uma vez no campo dele." };
   let S = 0;
   for (const t of itoks) { const n = START[t.toLowerCase()] ?? Number(t); if (!Number.isFinite(n) || n < 0) return { err: `Avanço de início inválido: ${t}` }; S += n; }
   S = Math.min(S, 100); // não dá pra agir antes de 0 AV

@@ -25,7 +25,7 @@ assert(/Ação inválida: 0/.test(errOf([row({ n: "0", v: "10" })]))); assert(/A
 // ── compute ──
 const C = (o) => M.compute({ mode: "moc", spd: 160, ciclos: "", ini: "", RL: M.buildRules([]), ...o });
 assert(/Modo inválido/.test(C({ mode: "rin" }).err)); assert(/inválidos/.test(C({ spd: 0 }).err)); assert(/inválidos/.test(C({ ciclos: "-1" }).err));
-assert(/em 1 personagem/.test(C({ ini: "vonwacq vonwacq" }).err)); assert(/início inválido: zz/.test(C({ ini: "zz" }).err));
+assert(/uma vez só/.test(C({ ini: "vonwacq vonwacq" }).err)); assert(/início inválido: zz/.test(C({ ini: "zz" }).err));
 assert.strictEqual(C({ RL: { err: "boom" } }).err, "boom");
 let c = C({}); assert(c.acts >= 1 && c.need(1) >= 1 && c.dist(1) === 10000); assert(C({ ini: "40" }).dist(1) === 10000 - 4000);   // início reduz só a 1ª ação
 assert(C({ ini: "200" }).S === 100);   // início limitado a 100%

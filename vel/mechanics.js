@@ -451,7 +451,7 @@ function zoneCharge(i, X, n, why) {
 // • Com o Netherwing em campo não entra Newbud: o HP perdido pelos aliados vira HP do Netherwing (até o máximo). A Ult (marcada na linha do tempo; avisa se faltar Newbud) zera o Newbud e invoca o Netherwing (SPD 165, avança 100%, HP = Newbud máx.).
 // • O Netherwing age em até 3 turnos: cada um lança Breath Scorches `casts` vez(es), gastando 25% do HP máx. dele (com HP ≤ 25% o lance vira Wings Sweep e ele sai). Depois do 3º turno sai também. Quando sai, o Newbud recomeça do zero.
 // • Técnica (kit.tech): no início da luta invoca o Netherwing (avança 100%, HP atual = 50% do Newbud máx.) e gasta 40% do HP atual dos aliados (vira HP do Netherwing). Boneclaw (Skill com o Netherwing em campo) é Joint Attack: a Skill vira AoE e o Netherwing também ataca em todos.
-// • E2 (kit.nb.ardent): ao invocar o Netherwing ela ganha 2 pilhas de Ardent Will; cada Breath Scorches que usa uma pilha não gasta HP do Netherwing e adianta a ação da Castorice em 100%.
+// • E2 (kit.nb.ardent): ao invocar o Netherwing (Ult ou Técnica) ela avança 100% e age antes dele, até no início da luta, e ganha 2 pilhas de Ardent Will; cada Breath Scorches que usa uma pilha não gasta HP do Netherwing e adianta a ação da Castorice em 100%.
 // Não modelados: cura (Contained Dark Tide), Mooncocoon (o Netherwing leva 500% do dano), dano e Territory, o Newbud +30% do E2 e o Newbud 30% da Técnica sem invocar.
 const nbCfg = (X, i) => { const c = (X.inp.nbCfg || {})[i.slot] || {}, M = i.kit.nb, n = (v, d) => (v !== undefined && v !== "" && Number(v) >= 0 ? Number(v) : d); const r = { mode: c.mode === "manual" ? "manual" : "hp", max: n(c.max, 0) || M.max, casts: Math.max(1, Math.floor(n(c.casts, M.casts))), skill: n(c.skill, M.mSkill), hit: n(c.hit, M.mHit) }; i.mx = r.max; return r; };   // i.mx: máximo em uso (o expose não recebe o contexto da tela)
 const nbMit = (X, def) => { const lv = Number(X.inp.enemyLv) > 0 ? Number(X.inp.enemyLv) : 80; return def > 0 ? def / (def + 200 + 10 * lv) : 0; };   // fração do dano que a DEF absorve
@@ -476,7 +476,7 @@ register({
   start: (i, X) => {   // Técnica: o Netherwing já entra no início da luta
     if (!i.kit.tech) return;
     const c = nbCfg(X, i), M = i.kit.nb, u = i.units.nw;
-    i.on = true; i.turns = 0; i.nwHp = c.max * 0.5; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 });
+    i.on = true; i.turns = 0; i.nwHp = c.max * 0.5; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 }); if (i.ardent) X.advance(X.unit(i.slot), 100);   // E2: ela também avança 100% e age antes do Netherwing, até no início da luta
     X.note(X.e, `↳ ${i.kit.name}: Técnica · invoca o Netherwing no início (SPD ${M.spd}, HP ${Math.round(i.nwHp)}/${c.max}, age em ${u.next.toFixed(1)} AV)${i.ardent ? ` · Ardent Will ×${i.ardent} (E2)` : ""}`);
     if (c.mode === "manual") nbGain(i, X, c.max * c.skill / 100, "Técnica gasta HP dos aliados");
     else { const r = nbDrain(i, X, M.bone); if (r.who.length) { X.note(X.e, `↳ ${i.kit.name}: Técnica gasta ${M.bone}% do HP atual (${r.who.join(" · ")})`); nbGain(i, X, r.lost, "HP gasto pela Técnica"); } else X.note(X.e, `⚠ ${i.kit.name}: a Técnica gasta HP dos aliados, mas nenhum tem HP informado (campo “HP/DEF” no card Kits)`); }
@@ -503,7 +503,7 @@ register({
     if (i.nb < c.max - 1e-9 && !i.on) { X.e.ushort = true; X.note(X.e, `⚠ ${i.kit.name}: Ult sem Newbud suficiente (${Math.round(i.nb)}/${c.max})`); }
     const was = i.nb; i.nb = 0; i.ready = false;
     const u = i.units.nw; if (i.on) { X.note(X.e, `↳ ${i.kit.name}: Ult com o Netherwing em campo — nada muda`); return; }
-    i.on = true; i.turns = 0; i.nwHp = c.max; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 });
+    i.on = true; i.turns = 0; i.nwHp = c.max; i.ardent = M.ardent || 0; X.summon(u, { adv: 100 }); if (i.ardent) { X.advance(X.unit(i.slot), 100); X.note(X.e, `↳ ${i.kit.name}: E2 · Ardent Will ×${i.ardent} · avança 100% e age antes do Netherwing`); }
     X.note(X.e, `↳ ${i.kit.name}: Ult${X.when ? " " + X.when : ""} · Newbud ${Math.round(was)} → 0 · invoca o Netherwing (SPD ${M.spd}, HP ${c.max}) · age em ${u.next.toFixed(1)} AV · ${M.turns} turnos`);
   },
   act: (i, X) => {   // turno do Netherwing

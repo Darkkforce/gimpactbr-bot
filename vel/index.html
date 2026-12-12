@@ -185,7 +185,6 @@ function buildInput(r0) {
   const r = r0 || compute(); if (r.err) return { err: r.err };
   const al = readRows("al", "Aliado"), bad = al.find((u) => u.adv && u.adv.err);
   if (bad) return { err: `${bad.name}: ${bad.adv.err}` };
-  if (r.von + al.reduce((a, u) => a + (u.adv ? u.adv.von : 0), 0) > 1) return { err: "Vonwacq só pode estar equipado em 1 personagem." };
   const units = [{ name: focusName(), spd: r.spd, k: 0, i: 0, slot: 0, S: r.S }];
   al.forEach((u) => units.push({ name: u.name, spd: u.spd, k: 1, i: u.i, slot: u.i + 1, S: u.adv ? u.adv.S : 0 }));
   readRows("in", "Inimigo").forEach((u) => units.push({ name: u.name, spd: u.spd, k: 2, i: u.i, slot: 10 + u.i, S: 0 }));

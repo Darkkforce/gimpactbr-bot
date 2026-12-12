@@ -37,6 +37,13 @@ assert(/Técnica · invoca o Netherwing no início \(SPD 165, HP 10000\/20000/.t
 assert(/Técnica gasta 40%/.test(notes(s, /gasta/)[0]) && /Netherwing \+6000 de HP \(16000\/20000\)/.test(notes(s, /Netherwing \+/)[0]), "40% de 10000+5000 = 6000 vira HP do Netherwing: " + notes(s, /Netherwing \+/)[0]);
 assert.strictEqual(s.ev.filter((e) => !e.mark)[0].who, "Netherwing", "o Netherwing age primeiro (avanço de 100%)"); assert.strictEqual(R(s.ev.filter((e) => !e.mark)[0].av), 0, "no AV 0");
 s = run({ stats: { 0: { hp: 10000, def: 0 } }, labels: { "0:1": "B" } }); assert.strictEqual(notes(s, /Técnica/).length, 0, "sem a Técnica marcada não invoca");
+// ---- E2 + Técnica: a Castorice avança 100% junto com o Netherwing e age ANTES dele, já no AV 0
+s = run({ tech: true, eid: 2, stats: { 0: { hp: 10000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "B", "0:2": "B" }, base: 300 });
+let first = s.ev.filter((e) => !e.mark).slice(0, 3).map((e) => e.who + "@" + R(e.av)); assert.deepStrictEqual(first.slice(0, 2), ["Cas@0", "Netherwing@0"], "com E2 a Castorice age antes do Netherwing no início da luta: " + first.join(" "));
+s = run({ tech: true, eid: 0, stats: { 0: { hp: 10000, def: 0 } }, cfg: { 0: { max: 20000 } }, labels: { "0:1": "B" }, base: 300 }); assert.strictEqual(s.ev.filter((e) => !e.mark)[0].who, "Netherwing", "sem E2 o Netherwing segue primeiro");
+// ---- E2 + Ult: depois da Ult a Castorice age de novo antes do Netherwing (mesmo AV)
+{ const o = { cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0 } }, ultList: ULT, base: 400 }, casAtNw = (sim) => { const l = sim.ev.filter((e) => !e.mark), k = l.findIndex((e) => e.who === "Netherwing"); return l.slice(0, k).filter((e) => e.who === "Cas" && Math.abs(e.av - l[k].av) < 1e-6).length; };
+  assert.strictEqual(casAtNw(run({ ...o, eid: 0 })), 1, "sem E2: só a ação da Ult antes do Netherwing"); assert.strictEqual(casAtNw(run({ ...o, eid: 2 })), 2, "E2: a Castorice age de novo no mesmo AV, antes do Netherwing"); }
 // ---- E2 (Ardent Will ×2): 2 Breath Scorches sem custo de HP, cada um adianta a Castorice em 100%
 const e2 = (eid) => run({ eid, cfg: { 0: { mode: "manual", max: 1000, skill: 100, hit: 0, casts: 2 } }, ultList: ULT, base: 500 });
 const w0 = e2(0), w2 = e2(2);
