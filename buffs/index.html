@@ -30,6 +30,7 @@ h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 14px;font-size:.9rem}
 .ctl{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:.85rem;color:var(--hint)}
 .ctl select{font:inherit;padding:6px 8px;border-radius:8px}
 .grp h2{font-size:.85rem;margin:14px 0 6px 4px;color:var(--hint);font-weight:600}
+.grp h2 b{color:var(--text)}
 .fx{display:flex;gap:10px;margin-bottom:8px}
 .fx b{flex:none;min-width:2.4em;text-align:center;align-self:flex-start;padding:2px 6px;border-radius:6px;font-size:.75rem;background:var(--ac);color:#fff}
 .fx b.e{background:none;border:1px solid var(--ac);color:var(--ac-text)}
@@ -49,7 +50,7 @@ h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 14px;font-size:.9rem}
 <div id="selbox"></div>
 <p class="sub" id="lvl"></p>
 <div id="out"></div>
-<p class="nota" id="notaeu" hidden>Euforia: valores como na descrição simples da wiki Anti-Idle (v4.7.55). Punchline, Certified Banger, Bliss e Party Trick ficam com o nome do jogo; &quot;Euforia ascendida&quot; é a Aha com Faces of Elation ativo; Merrymake é o bônus especial de DMG de Euforia.</p>
+<p class="nota" id="notaeu" hidden>Euforia: valores como na descrição simples da wiki Anti-Idle (v4.7.55). Punchline, Certified Banger, Bliss e Party Trick ficam com o nome do jogo; &quot;Euforia ascendida&quot; é a Aha com Faces of Elation ativo; Merrymake é o bônus especial de DMG de Euforia. No E2 da Aha, os valores de Euforia ascendida do E2 substituem os do E0.</p>
 <p class="nota">Habilidades no Nv. 10; as eidolons E3/E5 sobem para o Nv. 12. Fonte: nanoka, com números conferidos no dataset do jogo.</p>
 </main>
 <script src="data.js"></script>
@@ -79,10 +80,15 @@ h1{margin-bottom:4px}.sub{color:var(--hint);margin:0 0 14px;font-size:.9rem}
     G("selbox").innerHTML = rot.length ? `<p class="lab" id="lab-sel">${esc(c.sel)}</p><div class="chars" id="sel" role="group" aria-labelledby="lab-sel">${["", ...rot].map((r) => `<button type="button" data-o="${esc(r)}" aria-pressed="${r === ode}">${r ? esc(r) : "Todas"}</button>`).join("")}</div>` : "";
     G("notaeu").hidden = cam(c) !== "euforia";
     const fx = porEid.filter((f) => !ode || !f[4] || f[4] === ode);
-    G("out").innerHTML = ["time", "aliado", "inimigos", "si"].map((a) => {
-      const l = fx.filter((f) => f[1] === a);
-      return l.length ? `<section class="grp"><h2>${ALVO[a]}</h2><div class="card">${l.map((f) => `<div class="fx"><b class="${f[0][0] === "E" ? "e" : ""}">${esc(f[0])}</b><p>${esc(txt(c, f))}</p></div>`).join("")}</div></section>` : "";
-    }).join("") || '<div class="card">Nada para este filtro.</div>';
+    const linha = (f) => `<div class="fx"><b class="${f[0][0] === "E" ? "e" : ""}">${esc(f[0])}</b><p>${esc(txt(c, f))}</p></div>`;
+    const geral = fx.filter((f) => !f[4]);   // linhas sem rótulo: grupos por alvo
+    const grupos = ["time", "aliado", "inimigos", "si"].map((a) => {
+      const l = geral.filter((f) => f[1] === a);
+      return l.length ? `<section class="grp"><h2>${ALVO[a]}</h2><div class="card">${l.map(linha).join("")}</div></section>` : "";
+    }).join("");
+    // linhas com rótulo: um card por rótulo, com o nome no título (ex.: "Euforia ascendida de Sparxie")
+    const cards = rot.filter((r) => !ode || r === ode).map((r) => `<section class="grp"><h2>${esc(c.sel)} <b>${esc(r)}</b></h2><div class="card">${fx.filter((f) => f[4] === r).map(linha).join("")}</div></section>`).join("");
+    G("out").innerHTML = grupos + cards || '<div class="card">Nada para este filtro.</div>';
     G("lvl").textContent = typeof c.nolv === "string" ? c.nolv : c.nolv ? "Valores no Nv. 10 (sem dados do Nv. 12 para este personagem)." : "Nível das habilidades: " + ["S", "U", "T"].map((k) => NV[k] + " " + (c.lv[k] && eid >= c.lv[k] ? 12 : 10)).join(" · ");
     history.replaceState(null, "", "?c=" + encodeURIComponent(cur) + (eid === 6 ? "" : "&e=" + eid) + (ode ? "&o=" + encodeURIComponent(ode) : ""));
   }

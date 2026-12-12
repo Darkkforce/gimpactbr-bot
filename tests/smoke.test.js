@@ -129,13 +129,22 @@ test("buffs: caminho Euforia lista os personagens e os botões de Ode filtram a 
     assert.equal(await page.getAttribute('#paths [data-p="euforia"]', "aria-pressed"), "true");
     assert.equal(await page.locator('.chars button[data-id="pearl"]').count(), 1);
     assert.ok(!/[{}]/.test(await page.textContent("#out")), "sem marcador {n} solto no texto");
-    // Aha: o E2 vira um botão por personagem (e só aparece com E2 ou mais)
+    // Aha: efeito base (E0) e reforço (E2) de Euforia ascendida, um botão por personagem
     assert.equal(await page.locator("#sel button").count(), 9, "Todas + 8 personagens");
+    await page.selectOption("#eid", "0");
     await page.click('#sel [data-o="Sparxie"]');
-    assert.match(await page.textContent("#out"), /Sparxie \(Euforia ascendida\)/);
-    assert.doesNotMatch(await page.textContent("#out"), /Pearl \(Euforia ascendida\)/);
-    await page.selectOption("#eid", "1");
-    assert.equal(await page.locator("#selbox button").count(), 0, "sem E2 não há botões");
+    assert.match(await page.textContent("#out"), /ignoram 15% da DEF/, "efeito base aparece sem eidolon");
+    assert.doesNotMatch(await page.textContent("#out"), /\+120% do original/, "reforço do E2 só com E2");
+    assert.doesNotMatch(await page.textContent("#out"), /Pearl/);
+    await page.selectOption("#eid", "2");
+    assert.match(await page.textContent("#out"), /\+120% do original/);
+    assert.match(await page.textContent("#out"), /ignoram 15% da DEF/);
+    // cada personagem tem seu próprio card, com o nome no título (nada misturado no "Time")
+    assert.deepEqual(await page.$$eval("#out h2 b", (e) => e.map((x) => x.textContent)), ["Sparxie"]);
+    assert.equal(await page.locator("#out h2", { hasText: "Euforia ascendida de" }).count(), 1);
+    await page.click('#sel [data-o=""]');
+    assert.equal(await page.locator("#out h2", { hasText: "Euforia ascendida de" }).count(), 8, "Todas: um card por personagem");
+    assert.doesNotMatch(await page.textContent("#out .grp:first-of-type"), /Hidden MMR/, "o grupo Time não mistura os efeitos de cada personagem");
     await page.goto(base + "buffs/index.html?c=cyrene");
     await page.waitForSelector("#sel button");
     const todas = await page.locator(".fx").count();
