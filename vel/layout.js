@@ -32,6 +32,26 @@
     units.querySelector(".cols").after(enBox, smBox);
   })();
 
+  // ── Celular: barra fixa Editar | Turnos; e o “← Voltar” rola junto com a página (não cobre as abas) ──
+  (function bottomBar() {
+    const sim = $("simCard"); if (!sim) return;
+    const css = document.createElement("style");
+    css.textContent = "body .gx-back{position:absolute}.vbar{display:none}@media(max-width:979px){.vbar{display:flex;gap:6px;position:fixed;z-index:15;left:0;right:0;bottom:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}.vbar[hidden]{display:none}.vbar button{flex:1;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:14px;font-weight:600;background:transparent;color:var(--hint)}.vbar button.on{background:var(--btn);border-color:var(--btn);color:var(--btnfg)}body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}#simCard{scroll-margin-top:52px}}";
+    document.head.append(css);
+    const bar = document.createElement("div"); bar.className = "vbar";
+    bar.innerHTML = '<button type="button" data-go="edit">✏️ Editar</button><button type="button" data-go="sim">▶ Turnos</button>';
+    document.body.append(bar);
+    const [bEdit, bSim] = bar.children; let back = 0;   // back = onde a pessoa estava editando
+    const inSim = () => sim.getBoundingClientRect().top < window.innerHeight * 0.5;
+    const mark = () => { bar.hidden = sim.offsetParent === null; const on = inSim(); bSim.classList.toggle("on", on); bEdit.classList.toggle("on", !on); };
+    bSim.onclick = () => { if (!inSim()) back = window.scrollY; sim.scrollIntoView({ block: "start" }); mark(); };
+    bEdit.onclick = () => { if (inSim()) window.scrollTo(0, back); mark(); };
+    window.addEventListener("scroll", mark, { passive: true });
+    document.addEventListener("change", () => setTimeout(mark));
+    if (window.HSRApp) HSRApp.on("render", mark);
+    mark();
+  })();
+
   const byH2 = (re) => [...body.children].find((e) => e.classList && e.classList.contains("card") && e.querySelector("h2") && re.test(e.querySelector("h2").textContent));
   const G = {
     time: [$("presetCard"), byH2(/Personagem foco/), $("simh2"), $("unitsCard")],
@@ -53,5 +73,33 @@
   nav.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.t); });
   nav.addEventListener("keydown", (e) => { const ks = Object.keys(G), i = ks.indexOf(cur); if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const n = ks[(i + (e.key === "ArrowRight" ? 1 : ks.length - 1)) % ks.length]; show(n); $("vtab_" + n).focus(); } });
   show(cur);
+
+  // ── Menos texto fixo (“?”) e salvar/compartilhar num menu só no topo ──
+  (function declutter() {
+    const css = document.createElement("style");
+    css.textContent = ".vq{margin-left:8px;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--hint);font-weight:700;cursor:pointer;vertical-align:middle}.vq[aria-expanded=true]{background:var(--btn);border-color:var(--btn);color:var(--btnfg)}.vhide{display:none!important}#vmenu{padding:8px 12px;margin:0 0 8px}#vmenu summary{cursor:pointer;font-weight:600;font-size:13px}#vmenu[open] summary{margin-bottom:8px}";
+    document.head.append(css);
+    const help = (title, text) => {
+      if (!title || !text) return;
+      const q = document.createElement("button"); q.type = "button"; q.className = "vq"; q.textContent = "?"; q.setAttribute("aria-label", "Ajuda");
+      const set = (open) => { text.classList.toggle("vhide", !open); q.setAttribute("aria-expanded", String(open)); };
+      q.onclick = () => set(text.classList.contains("vhide"));
+      title.append(q); set(false);
+      new MutationObserver(() => set(true)).observe(text, { childList: true, characterData: true, subtree: true });   // aviso novo (ex.: time aplicado) aparece sozinho
+    };
+    const pc = $("presetCard"), units = $("unitsCard");
+    help(pc && pc.querySelector("h2"), $("pr_hint"));
+    help($("simh2"), units && units.querySelector(":scope > .hint"));
+    const first = $("share"), imp = $("imp"), sv = $("sv");
+    if (!first || !imp || !sv) return;
+    const menu = document.createElement("details"); menu.id = "vmenu"; menu.className = "card";
+    menu.innerHTML = "<summary>💾 Salvar e compartilhar</summary>";
+    menu.append(first.parentElement, imp.parentElement, sv.parentElement);
+    nav.before(menu);
+    const modo = $("modo"), sync = () => menu.classList.toggle("vhide", !!modo && modo.value === "rin");   // o modo Rin tem os próprios botões
+    if (modo) modo.addEventListener("change", sync);
+    if (window.HSRApp) HSRApp.on("render", sync);
+    sync();
+  })();
   window.HSRLayout = { show, current: () => cur };
 })();
