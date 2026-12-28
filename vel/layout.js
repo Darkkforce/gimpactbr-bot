@@ -7,7 +7,7 @@
   const G = {
     time: [$("presetCard"), byH2(/Personagem foco/), $("simh2"), $("unitsCard")],
     kits: [byH2(/Kits/)],
-    analise: [byH2(/Modo \/ ferramenta/), byH2(/Parâmetros/), $("rulesCard"), byH2(/SPD necessária/), $("viz")],
+    analise: [byH2(/Modo \/ ferramenta/), byH2(/Parâmetros/), $("rulesCard"), byH2(/SPD necessária/), $("viz"), $("birdsCard")],
   };
   const NAMES = { time: "👥 Time", kits: "🧩 Kits", analise: "📊 Análise" };
   const h1 = body.querySelector("h1"); if (!h1) return;
