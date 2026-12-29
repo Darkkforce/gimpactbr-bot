@@ -28,6 +28,7 @@ function resolve(id, eid, tech, spdMode, kits, opts) {   // opts: { ex: true (ei
   const k = { id, name: d.name, cap: d.cap || 0, start: tech ? d.techStart || 0 : 0, tech: !!tech, B: { ...d.B }, S: { ...d.S }, U: { ...d.U } };
   if (d.turnStart) k.turnStart = d.turnStart;
   if (d.startAdv) k.startAdv = d.startAdv;
+  if (tech && d.techAdv) k.startAdv = (k.startAdv || 0) + d.techAdv;
   if (d.path) k.path = d.path;   // Caminho do personagem: decide quais Light Cones ele pode usar (LC)
   if (tech && d.techDelay) k.techDelay = d.techDelay;   // atraso dos inimigos: só com a Técnica marcada
   if (d.buffs) k.buffs = d.buffs.map((b) => ({ ...b }));
@@ -56,7 +57,7 @@ function resolve(id, eid, tech, spdMode, kits, opts) {   // opts: { ex: true (ei
 // ── validação do catálogo ──────────────────────────────────────────────────────────────────────
 // Devolve { errors, warnings } (listas de texto). `errors` = o kit vai quebrar/errar a conta; `warnings` = provável erro de digitação.
 // Existe para dados importados em massa: um campo escrito errado vira número silenciosamente errado na simulação, e aqui vira aviso.
-const GENERIC = new Set(["name", "aliases", "path", "ex", "lcFx", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
+const GENERIC = new Set(["name", "aliases", "path", "ex", "lcFx", "cap", "techStart", "turnStart", "techCharges", "startAdv", "techAdv", "techDelay", "B", "S", "U", "e", "spdBuff", "energy", "buffs", "desc", "todo"]);
 const ACTION = { B: new Set(["sp", "atk", "tg"]), S: new Set(["sp", "atk", "tg", "multi", "e1", "enh", "adv"]), U: new Set(["sp", "atk", "tg", "ch", "extra"]) }, TG = new Set(["st", "blast", "aoe"]);
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 function validate(kits) {
@@ -175,8 +176,8 @@ const LC = {
   // bbio: só o ERR do portador; a Skill Point da Ult em aliado não entra (texto ambíguo nas fontes)
   bbio: { name: "But the Battle Isn't Over", path: "Harmony", sup: [10, 12, 14, 16, 18], label: (v) => `+${v}% ERR`, desc: (v) => `Aumenta o ERR do portador em ${v}%. (O SP da Ult em aliado e o bônus de dano não são modelados.)`, ok: (d) => !!d.energy, apply: (k, v) => { k.energy = { ...k.energy, err: (k.energy.err || 0) + v }; } },
   // ── Inexistência ──
-  // shore: o Básico/Skill de quem o usa aplicam Mirage Fizzle (debuff → Slashed Dream do Acheron); o ajuste vem do lcFx do kit
-  shore: { name: "Along the Passing Shore", path: "Nihility", desc: () => "O Básico, a Skill e o Follow-Up do portador aplicam Mirage Fizzle, que conta como debuff (+1 ponto externo do Acheron).", ok: (d) => !!(d.lcFx && d.lcFx.shore) },
+  // shore: o Básico/Skill de quem o usa aplicam Mirage Fizzle (debuff → Slashed Dream da Acheron); o ajuste vem do lcFx do kit
+  shore: { name: "Along the Passing Shore", path: "Nihility", desc: () => "O Básico, a Skill e o Follow-Up do portador aplicam Mirage Fizzle, que conta como debuff (+1 ponto externo da Acheron).", ok: (d) => !!(d.lcFx && d.lcFx.shore) },
   // tut ("Tutorial"): cada ataque do portador com DEF− ativo nos inimigos regenera Energia a ele (fixa, sem ERR); vem DEPOIS das aplicações de DEF− do mesmo ataque, então o 1º ataque já conta
   tut: { name: "Before the Tutorial Mission Starts", path: "Nihility", sup: [4, 5, 6, 7, 8], label: (v) => `+${v} de Energia`, desc: (v) => `O portador regenera +${v} de Energia (fixa, sem ERR) quando ataca com DEF− ativo nos inimigos. Marque abaixo quem aplica DEF− e por quantos turnos de inimigo.`, needs: ["def"], ok: (d) => !!d.energy, apply: (k, v) => { k.tut = { en: v }; } },
   // ── Erudição ──

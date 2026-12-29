@@ -13,7 +13,7 @@ function calc(p) {
     while (out.length < 60) {
       const need = 1 - (ddd.includes(out.length + 1) ? DDD[p.sup - 1] : 0), pre = Math.max(0, from - t), done = (pre * birds) / 10000;
       t = done >= need ? t + (need * 10000) / birds : t + pre + ((need - done) * 10000) / (birds + boost);
-      if (t > p.limit + 1e-9) break;
+      if (t > p.limit + 1e-9) { out.next = t; break; }   // o 1º depois do limite: um DDD pode trazê-lo para dentro
       out.push(t);
     }
     return out;
@@ -28,18 +28,20 @@ card.innerHTML = `<details><summary>🐦 Songbirds da Robin</summary>
 <div class="row">${num("spd", "SPD da Robin (tela de status)", "")}${num("other", "Outros % de SPD do time", 0)}${num("summon", "Passarinhos entram no AV (vazio = 1º turno dela)", "")}</div>
 <div class="row">${chk("lc", "Cone assinatura")}${chk("amp", "Amphoreus")}${chk("vw", "Vonwacq")}${chk("e2", "Hyacine E2")}${chk("relic", "Hyacine com Warrior Goddess")}</div>
 <div class="row">${num("hySpd", "SPD da Hyacine (só E2)", "")}${num("sup", "Superposição do DDD (1–5)", 5)}${num("limit", "Calcular até o AV", 450)}</div>
-<div class="row">${num("ddd1", "DDD antes dos turnos nº (onda 1 / Anomaly)", "")}${num("ddd2", "DDD antes dos turnos nº (onda 2)", "")}</div>
+<p class="hint">Marque a caixa do turno em que o DDD é usado logo antes.</p>
 <div id="bd_out"></div></details>`;
 const $ = (id) => document.getElementById("bd_" + id), n = (id) => Number(String($(id).value).replace(",", "."));
-const list = (id) => String($(id).value).split(/[^\d]+/).filter(Boolean).map(Number);
-const line = (t, a) => `<p><b>${t}: ${a.length} turno${a.length === 1 ? "" : "s"}</b><br>${a.map((x) => x.toFixed(1)).join(" · ") || "nenhum até esse AV"}</p>`;
+const used = { 1: new Set(), 2: new Set() };   // turnos com DDD marcado, por onda
+const box = (w, i, av, past) => `<label style="display:flex;align-items:center;gap:6px;padding:5px 0;margin:0;font-size:13px${past ? ";opacity:.55" : ""}"><input type="checkbox" style="width:auto;margin:0" data-w="${w}" data-n="${i}"${used[w].has(i) ? " checked" : ""}> ${i}º · AV ${av.toFixed(1)}${past ? " (fora)" : ""}</label>`;
+const line = (w, t, a) => `<p style="margin-bottom:2px"><b>${t}: ${a.length} turno${a.length === 1 ? "" : "s"}</b></p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));column-gap:10px">${a.map((x, i) => box(w, i + 1, x)).join("")}${a.next ? box(w, a.length + 1, a.next, true) : ""}</div>`;
 function draw() {
-  const p = { spd: n("spd"), other: n("other") || 0, summon: $("summon").value.trim() === "" ? null : n("summon"), hySpd: n("hySpd"), sup: Math.min(5, Math.max(1, Math.round(n("sup")) || 5)), limit: n("limit"), ddd1: list("ddd1"), ddd2: list("ddd2") };
+  const p = { spd: n("spd"), other: n("other") || 0, summon: $("summon").value.trim() === "" ? null : n("summon"), hySpd: n("hySpd"), sup: Math.min(5, Math.max(1, Math.round(n("sup")) || 5)), limit: n("limit"), ddd1: [...used[1]], ddd2: [...used[2]] };
   ["lc", "amp", "vw", "e2", "relic"].forEach((k) => (p[k] = $(k).checked ? 1 : 0));
   const bad = !(p.spd > 0) || !(p.limit > 0) || Number.isNaN(p.summon) || (p.e2 && !(p.hySpd > 0));
   if (bad) { $("out").textContent = "Preencha a SPD da Robin (e a da Hyacine, se marcar E2)."; return; }
   const r = calc(p);
-  $("out").innerHTML = `<p>SPD dos Songbirds: ${r.birds.toFixed(1)} · entram no AV ${r.summon.toFixed(1)}</p>` + line("Onda 1 / Anomaly", r.w1) + line("MOC onda 2 (AV recomeça)", r.w2);
+  $("out").innerHTML = `<p>SPD dos Songbirds: ${r.birds.toFixed(1)} · entram no AV ${r.summon.toFixed(1)}</p>` + line(1, "Onda 1 / Anomaly", r.w1) + line(2, "MOC onda 2 (AV recomeça)", r.w2);
 }
-card.addEventListener("input", draw); card.addEventListener("change", draw); draw();
+const changed = (e) => { const t = e.target; if (t.dataset.w) used[t.dataset.w][t.checked ? "add" : "delete"](Number(t.dataset.n)); draw(); };
+card.addEventListener("input", changed); card.addEventListener("change", changed); draw();
 })();

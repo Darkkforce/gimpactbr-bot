@@ -11,7 +11,7 @@
 //     mecânicas (mechanics.js) declaram unidades por `units(kit, slot)` e as chamam/removem por X.summon(u) / X.dismiss(u); `act(inst, X)` decide o que a unidade faz no turno dela
 //     inp.memoTarget?: { <slot do dono>: slot do aliado que o Apoio do memoespírito avança }   inp.memoGone?: { <slot do dono>: nº da ação do memoespírito depois da qual ele é derrotado }
 //     kit.startAdv (% de avanço do dono no início da luta) · kit.techDelay (% de atraso dos inimigos com a Técnica)
-//     inp.debuff?: { <slot do aliado>: "BSUFM" }  ataques do aliado que aplicam debuff — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito (alimentam o Slashed Dream do Acheron) · inp.debuffAll?: true = todo ataque do time aplica debuff (Hysilens, Silver Wolf E2…)
+//     inp.debuff?: { <slot do aliado>: "BSUFM" }  ataques do aliado que aplicam debuff — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito (alimentam o Slashed Dream da Acheron) · inp.debuffAll?: true = todo ataque do time aplica debuff (Hysilens, Silver Wolf E2…)
 //     inp.zoneCfg?: { <slot do Mortenax Blade>: { hits, hitsOut, dmg, heal } }  golpes sofridos por ação inimiga (na Zona / fora), dano por golpe e cura por ação de aliado (% do HP máx.)
 //     inp.defDown?: { <slot>: "BSUFM" } ataques de cada aliado que aplicam DEF− nos inimigos · inp.defTurns?: { <slot>: nº } duração em turnos de inimigo (sem valor = 2). O estado fica no motor (X.defActive()): vários aplicadores, cada um com a sua duração; reaplicar renova; cai 1 a cada ação de inimigo
 //     inp.eAtk?: { "<inimigo>:<nº da ação>" ou "<inimigo>:*": [{ t: "st"|"bl"|"aoe", s: slot do alvo (aliado 0–3 ou memoespírito 20+dono), e?: Energia por aliado atingido (5/10/15/20/25; sem e = 0), d?: dano do golpe antes da DEF (só para mecânicas que usam HP: Castorice) }] }  ataques inimigos (Single / Blast = alvo + vizinhos / AoE = todos). Golpe no memoespírito dá a Energia ao dono (com ERR); AoE em dono + memoespírito conta 2 golpes
@@ -201,7 +201,7 @@ function simulate(inp, opt) {
     phase = "Antes do turno"; ultNow("(antes do turno)", (q) => q.at === -1);
     phase = "Início do turno"; if (!xj) bTick(a, e.av, "start");
     if (kit && kit.turnStart && !xj) { gain(kit.turnStart); note(e, `↳ ${kit.name}: +${kit.turnStart} SP no início do turno`); }   // E6 do Archer
-    if (!xj) runOwn("turnStart", a.slot, X);   // turnStart: efeito próprio do personagem no início do turno (E2 do Acheron: +1 ponto)
+    if (!xj) runOwn("turnStart", a.slot, X);   // turnStart: efeito próprio do personagem no início do turno (E2 da Acheron: +1 ponto)
     phase = "Antes dos gastos de SP"; ultNow("(antes dos gastos do turno)", (q) => q.at === 0);
     phase = "Ação";
     let eNote = null, eSum = 0;   // Energia da própria ação: uma linha só (Skill ×N soma os usos)

@@ -27,7 +27,7 @@
 //   expose(inst, X)       campos extras para mostrar no evento do dono (ex.: 💎)
 //   basic(inst, X)        o dono vai usar o Básico: pode aprimorá-lo (X.enh = true; X.enhName, X.enB = Energia, X.tg = alvos); devolve true se aprimorou
 //   energyGain(inst, X)   qualquer aliado com Energia no modelo ganhou Energia. X.src = slot de quem ganhou, X.g = quanto (já com ERR), X.eff = quanto de fato entrou (0 com a Energia cheia)
-//   turnStart(inst, X)    início do turno do dono (antes dos gastos de SP): efeito próprio (E2 do Acheron)
+//   turnStart(inst, X)    início do turno do dono (antes dos gastos de SP): efeito próprio (E2 da Acheron)
 //   skillBlock(inst, X)   true = o dono não pode usar a Skill agora (Mortenax Blade fora da Zona): a ação não acontece (e.short; escreva o motivo em X.e.blocked)
 //   enemyAct(inst, X)     um inimigo agiu (X.a = o inimigo), sem dizer em quem
 //   hit(inst, X)          o dono foi atingido por um ataque inimigo registrado na tela (X.a = o inimigo, X.target = slot, X.etype = st|bl|aoe): Charge e HP do Mortenax Blade
@@ -61,7 +61,7 @@ const fuHit = (i, X, who) => {
   const g = i.kit.energy && i.kit.energy.fu ? X.addEnergy(i.slot, i.kit.energy.fu) : 0; if (g) parts.push(`${i.kit.name} +${r2(g)}`);
   X.allyEnergy(i.slot, i.kit.fu.tg, 0, parts);   // o próprio ataque extra também é um ataque de aliado (Tribbie ganha energia)
   if (parts.length) m.text += ` · Energia: ${parts.join(", ")}`;   // quem recebe, na mesma linha
-  X.strike(i.slot, i.kit.fu.tg, "F");   // o ataque extra também conta para quem reage a ataques de aliado (Charge do Mortenax, debuff/EX1 do Acheron)
+  X.strike(i.slot, i.kit.fu.tg, "F");   // o ataque extra também conta para quem reage a ataques de aliado (Charge do Mortenax, debuff/EX1 da Acheron)
 };
 register({
   key: "fu",
@@ -280,6 +280,61 @@ register({
   },
 });
 
+// ── Robin • Summeretto: Summer Songbirds (Vibes, Fever e contagem regressiva) ─────────────────
+// Os passarinhos são UMA unidade na fila (SPD = % da SPD dela), que só age no Fever. A contagem (SPD 140) tira 50% das Vibes (mín. 12).
+const bdSum = (i) => { if (i.sum) i.sum.text = `↳ 🐦 Songbirds: ${i.av.length} turno${i.av.length === 1 ? "" : "s"}${i.av.length ? " em AV " + i.av.join(" · ") : ""}`; };
+const bdVibes = (i, X, n) => {
+  const M = i.kit.birds; i.v = Math.min(M.cap, i.v + n); bdCheck(i, X);
+};
+const bdCheck = (i, X) => {
+  const M = i.kit.birds; if (!i.n || i.fever) return;
+  const n = i.v >= 12 ? 3 : i.v >= 6 ? 2 : 1; if (n <= i.n) return;
+  i.n = n; X.note(X.e, `↳ ${i.kit.name}: ${n} Songbirds em campo (Vibes ${i.v})`);
+  if (n < 3) return;
+  i.fever = true; i.v = Math.min(M.cap, i.v + M.feverVibes);
+  const r = X.unit(i.slot); r.dormant = true; r.next = Infinity;   // ela não age durante o Fever (mantém os buffs)
+  const b = i.units.birds; b.pc = M.pct * (M.e4 ? 1.2 + i.v * 0.005 : 1);
+  X.summon(b); X.summon(i.units.cd);
+  if (M.e6 && !i.sum) X.addEnergy(i.slot, 140, true);
+  X.note(X.e, `↳ ${i.kit.name}: FEVER (Vibes ${i.v}) · Songbirds SPD ${Math.round(b.spd * 10) / 10}, agem em ${b.next.toFixed(1)} AV · contagem em ${i.units.cd.next.toFixed(1)} AV`);
+  if (!i.sum) { i.sum = X.note(X.e, ""); bdSum(i); }
+};
+register({
+  key: "birds",
+  resolve: (d, { eid, tech }) => ({ ...d.birds, cap: d.birds.cap + (eid >= 2 ? 20 : 0), e2: eid >= 2, e4: eid >= 4, e6: eid >= 6, feverVibes: eid >= 4 ? 12 : 0, start: tech ? d.birds.techVibes : 0 }),
+  create: () => ({ v: 0, n: 0, fever: false, av: [], sum: null, hit: null, e2at: null }),
+  units: (kit, slot) => [{ id: "birds", name: kit.birds.name, spd: 100, i: 10 + slot, slot: 20 + slot }, { id: "cd", name: "Contagem do Fever", spd: kit.birds.cd, i: 20 + slot, slot: 30 + slot }],
+  start: (i) => { i.v = i.kit.birds.start; i.units.birds.own = i.slot; },
+  skillUse: (i, X) => {
+    if (X.a.slot !== i.slot) return;
+    if (i.n) return bdVibes(i, X, 6);
+    i.n = 1; X.addEnergy(i.slot, 20); X.note(X.e, `↳ ${i.kit.name}: invoca a Bessie (Vibes ${i.v})`); bdCheck(i, X);
+  },
+  allyAttack: (i, X) => {
+    if (X.a && Number(X.attacker) === X.a.slot) i.hit = X.e;
+    const bonus = i.kit.birds.e2 && i.e2at !== X.e ? 2 : 0; i.e2at = X.e;
+    bdVibes(i, X, 1 + bonus);
+  },
+  afterAction: (i, X) => {   // aliado sem kit ou sem rótulo: conta como 1 ataque
+    if (X.a.k < 2 && i.hit !== X.e && (!X.kit || !X.L)) bdVibes(i, X, 1);
+  },
+  act: (i, X) => {
+    const T = Math.round(X.e.av * 10) / 10;
+    if (X.a === i.units.birds) {
+      i.av.push(T); bdSum(i); X.note(X.e, `↳ 🐦 Songbirds: turno nº ${i.av.length} (AV ${T}) · Chirrup Quartet`);
+      X.addEnergy(i.slot, 20); X.attack(X.a.slot, "aoe");
+      return;
+    }
+    const lost = Math.min(i.v, Math.max(12, Math.ceil(i.v / 2))); i.v -= lost;
+    X.note(X.e, `↳ Contagem do Fever: −${lost} Vibes (restam ${i.v})`);
+    if (i.kit.birds.e6) X.addEnergy(i.slot, 140, true);
+    if (i.v > 0) return;
+    X.dismiss(i.units.birds); X.dismiss(i.units.cd); i.fever = false; i.n = 0;
+    const r = X.unit(i.slot); r.dormant = false; r.next = X.e.av + 5000 / r.spd;
+    X.note(X.e, `↳ ${i.kit.name}: Fever acabou · ela age em ${r.next.toFixed(1)} AV`);
+  },
+});
+
 // ── Memoespírito com Charge (Desbravador da Recordação: Mem) ────────────────────────────────────
 // kit.memo = { name, spd (SPD fixa do Mem), per (Energia dos aliados para 1% de Charge), summon (Charge ao entrar), first (Charge extra na 1ª vez), skill (Skill com o Mem em campo), ult, baddies, joint (ataque conjunto),
 //              en (Energia que cada ação do Mem dá ao dono), reset (Charge depois do Apoio), epic (máx. de pilhas), enhEn (Energia do Básico aprimorado), adv (avanço do Apoio), back (avanço do dono quando o Mem some), bounces (golpes aleatórios do Baddies) }
@@ -351,7 +406,7 @@ register({
 // ── Quem aplica debuff (dados) ─────────────────────────────────────────────────────────────────
 // kit.debuff = { own, team }. own: ataques DESTE personagem que aplicam debuff nos inimigos, em letras — B Básico · S Skill · U Ult · F ataque extra (Follow-Up) · M memoespírito; vale mesmo fora do turno dele (Ult, Follow-Up, memoespírito).
 // team: 1 = enquanto ele estiver no time TODO ataque de aliado aplica debuff (Silver Wolf E2; use e: { 2: { debuff: { team: 1 } } }). Estados dinâmicos usam o gancho teamDebuff (a Zona do Mortenax Blade).
-// Quem acumula por debuff (Slashed Dream do Acheron) soma isso ao que o jogador marcou em inp.debuff e a inp.debuffAll.
+// Quem acumula por debuff (Slashed Dream da Acheron) soma isso ao que o jogador marcou em inp.debuff e a inp.debuffAll.
 register({ key: "debuff", resolve: (d) => ({ own: "", team: 0, ...d.debuff }), teamDebuff: (i) => !!i.kit.debuff.team });
 const debuffLetters = (X, owner) => String((X.inp.debuff || {})[owner] || "") + String(((X.kitOf(owner) || {}).debuff || {}).own || "");   // marcado na tela + declarado no kit
 const teamDebuffOn = (X) => !!X.inp.debuffAll || X.hooked("teamDebuff").some((q) => q.m.teamDebuff(q, X));
