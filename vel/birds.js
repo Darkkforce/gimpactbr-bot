@@ -23,10 +23,10 @@ function calc(p) {
 if (typeof module !== "undefined") { module.exports = { calc }; return; }
 const card = document.getElementById("birdsCard"); if (!card) return;
 const num = (id, label, v) => `<div><label>${label}</label><input id="bd_${id}" inputmode="decimal" value="${v}"></div>`;
-const chk = (id, label) => `<label><input type="checkbox" id="bd_${id}"> ${label}</label>`;
+const chk = (id, label) => `<label style="flex:0 1 auto;display:flex;align-items:center;gap:5px;margin:4px 8px 4px 0;font-size:13px"><input type="checkbox" style="width:auto;margin:0" id="bd_${id}"> ${label}</label>`;
 card.innerHTML = `<details><summary>🐦 Songbirds da Robin</summary>
 <div class="row">${num("spd", "SPD da Robin (tela de status)", "")}${num("other", "Outros % de SPD do time", 0)}${num("summon", "Passarinhos entram no AV (vazio = 1º turno dela)", "")}</div>
-<div class="row">${chk("lc", "Cone assinatura")}${chk("amp", "Amphoreus")}${chk("vw", "Vonwacq")}${chk("e2", "Hyacine E2")}${chk("relic", "Hyacine com Warrior Goddess")}</div>
+<div class="row" style="flex-wrap:wrap">${chk("lc", "Cone assinatura")}${chk("amp", "Amphoreus")}${chk("vw", "Vonwacq")}${chk("e2", "Hyacine E2")}${chk("relic", "Hyacine com Warrior Goddess")}</div>
 <div class="row">${num("hySpd", "SPD da Hyacine (só E2)", "")}${num("sup", "Superposição do DDD (1–5)", 5)}${num("limit", "Calcular até o AV", 450)}</div>
 <p class="hint">Marque a caixa do turno em que o DDD é usado logo antes.</p>
 <div id="bd_out"></div></details>`;

@@ -1,6 +1,6 @@
 // layout.js — organização visual da tela (só apresentação; nenhum id do resto do app muda).
-// Abas na coluna de entradas: Time (presets, foco, aliados/inimigos) · Kits (kits, cones, buffs) · Análise (modo, SPD necessária, gráficos).
-// O resultado (#res), os avisos e a simulação (#simCard) ficam sempre visíveis. A aba escolhida fica no localStorage.
+// Página única: modo no topo e seções Time · Kits · Regras e análise. O modo “Songbirds” mostra só a calculadora.
+// O resultado (#res), os avisos e a simulação (#simCard) ficam sempre visíveis. As seções abertas ficam no localStorage.
 (function () {
   const $ = (id) => document.getElementById(id), body = document.body;
   // ── Time num bloco só + inimigos/invocações recolhidos (só move os elementos; ids e eventos continuam os mesmos) ──
@@ -53,26 +53,36 @@
   })();
 
   const byH2 = (re) => [...body.children].find((e) => e.classList && e.classList.contains("card") && e.querySelector("h2") && re.test(e.querySelector("h2").textContent));
+  // ── Página única com seções que abrem e fecham (o modo fica no topo) ──
+  const h1 = body.querySelector("h1"), modo = $("modo"), res = $("res"), birds = $("birdsCard");
+  const mcard = modo && modo.closest(".card"); if (!h1 || !mcard || !res) return;
   const G = {
-    time: [$("presetCard"), byH2(/Personagem foco/), $("simh2"), $("unitsCard")],
-    kits: [byH2(/Kits/)],
-    analise: [byH2(/Modo \/ ferramenta/), byH2(/Parâmetros/), $("rulesCard"), byH2(/SPD necessária/), $("viz"), $("birdsCard")],
+    time: ["👥 Time", [$("presetCard"), byH2(/Personagem foco/), $("simh2"), $("unitsCard")]],
+    kits: ["🧩 Kits", [byH2(/Kits/)]],
+    analise: ["📊 Regras e análise", [byH2(/Parâmetros/), $("rulesCard"), byH2(/SPD necessária/), $("viz")]],
   };
-  const NAMES = { time: "👥 Time", kits: "🧩 Kits", analise: "📊 Análise" };
-  const h1 = body.querySelector("h1"); if (!h1) return;
-  const nav = document.createElement("nav"); nav.className = "vtabs"; nav.setAttribute("role", "tablist"); nav.setAttribute("aria-label", "Seções");
-  nav.innerHTML = Object.keys(G).map((k) => `<button type="button" role="tab" id="vtab_${k}" data-t="${k}" aria-controls="vtab_${k}" aria-selected="false">${NAMES[k]}</button>`).join("");
-  h1.after(nav);
-  let cur = "time"; try { const v = localStorage.getItem("vel_tab"); if (v && G[v]) cur = v; } catch (e) {}
-  function show(k) {
-    if (!G[k]) return; cur = k;
-    Object.keys(G).forEach((t) => G[t].forEach((el) => { if (el) el.classList.toggle("tab-hide", t !== k); }));
-    nav.querySelectorAll("button").forEach((b) => { const on = b.dataset.t === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1; });
-    try { localStorage.setItem("vel_tab", k); } catch (e) {}
-  }
-  nav.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.t); });
-  nav.addEventListener("keydown", (e) => { const ks = Object.keys(G), i = ks.indexOf(cur); if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const n = ks[(i + (e.key === "ArrowRight" ? 1 : ks.length - 1)) % ks.length]; show(n); $("vtab_" + n).focus(); } });
-  show(cur);
+  const css = document.createElement("style");
+  css.textContent = ".vsec{margin:0 0 8px}.vsec>summary{cursor:pointer;font-weight:700;font-size:15px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:8px}.vsec[open]>summary{border-color:var(--btn)}body.m-birds>.card:not(#vmodo):not(#birdsCard),body.m-birds>.vsec,body.m-rin>.vsec,body.m-birds #simCard,body.m-birds #simh2,body:not(.m-birds) #birdsCard{display:none!important}body.m-birds{padding-right:8px}body.m-birds #vmodo .row>div:nth-child(2),body.m-birds #vmodo>label,body.m-birds #tie{display:none}";
+  document.head.append(css);
+  let open = ["time"]; try { const v = JSON.parse(localStorage.getItem("vel_sec")); if (Array.isArray(v)) open = v; } catch (e) {}
+  const secs = {};
+  Object.keys(G).forEach((k) => {
+    const d = document.createElement("details"); d.className = "vsec"; d.id = "vsec_" + k;
+    const sm = document.createElement("summary"); sm.textContent = G[k][0];
+    d.append(sm, ...G[k][1].filter(Boolean)); d.open = open.includes(k);
+    d.addEventListener("toggle", () => { try { localStorage.setItem("vel_sec", JSON.stringify(Object.keys(secs).filter((x) => secs[x].open))); } catch (e) {} });
+    secs[k] = d;
+  });
+  mcard.id = "vmodo"; h1.after(mcard); mcard.after(res, ...Object.values(secs), ...(birds ? [birds] : []));
+  const byMode = () => {
+    const m = modo.value; body.classList.toggle("m-birds", m === "birds"); body.classList.toggle("m-rin", m === "rin");
+    const d = birds && birds.querySelector("details"); if (d && m === "birds") d.open = true;
+  };
+  modo.addEventListener("change", byMode);
+  document.addEventListener("click", () => setTimeout(byMode));   // importar/carregar troca o modo sem evento
+  if (window.HSRApp) HSRApp.on("render", byMode);
+  byMode();
+  const show = (k) => { if (secs[k]) secs[k].open = true; };
 
   // ── Menos texto fixo (“?”) e salvar/compartilhar num menu só no topo ──
   (function declutter() {
@@ -95,11 +105,11 @@
     const menu = document.createElement("details"); menu.id = "vmenu"; menu.className = "card";
     menu.innerHTML = "<summary>💾 Salvar e compartilhar</summary>";
     menu.append(first.parentElement, imp.parentElement, sv.parentElement);
-    nav.before(menu);
-    const modo = $("modo"), sync = () => menu.classList.toggle("vhide", !!modo && modo.value === "rin");   // o modo Rin tem os próprios botões
+    mcard.after(menu);
+    const sync = () => menu.classList.toggle("vhide", !!modo && modo.value === "rin");   // o modo Rin tem os próprios botões
     if (modo) modo.addEventListener("change", sync);
     if (window.HSRApp) HSRApp.on("render", sync);
     sync();
   })();
-  window.HSRLayout = { show, current: () => cur };
+  window.HSRLayout = { show };
 })();

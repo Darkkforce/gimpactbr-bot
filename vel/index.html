@@ -137,7 +137,7 @@ tr.ph td{padding:4px 8px 0 calc(var(--avw) + 12px);border-top:0;font-size:10px;b
 <div class="card">
   <h2 style="margin-top:0">⚙️ Modo / ferramenta</h2>
   <div class="row">
-    <div><label for="modo">Modo</label><select id="modo"><option value="moc">Memory of Chaos</option><option value="pf">Pure Fiction</option><option value="aa">Anomaly Arbitration</option><option value="as">Apocalyptic Shadow</option><option value="rin">🔧 Tuning Rin × Sparkle</option></select></div>
+    <div><label for="modo">Modo</label><select id="modo"><option value="moc">Memory of Chaos</option><option value="pf">Pure Fiction</option><option value="aa">Anomaly Arbitration</option><option value="as">Apocalyptic Shadow</option><option value="birds">🐦 Songbirds da Robin</option><option value="rin">🔧 Tuning Rin × Sparkle</option></select></div>
     <div><label for="ciclos" id="clab">Ciclos</label><input id="ciclos" type="number" inputmode="numeric" min="0" placeholder="1º"></div>
   </div>
   <label for="tie">Empate de AV (duas unidades no mesmo AV)</label>
@@ -248,7 +248,7 @@ function buildInput(r0) {
 
 function render() {
   clearTimeout(renderTimer);
-  if ($("modo").value === "rin") return; // modo "Tuning": a interface é do rin.js
+  if ($("modo").value === "rin" || $("modo").value === "birds") return; // “Tuning” e Songbirds têm interface própria
   refreshSel();
   const r = compute();
   if (r.err) {
