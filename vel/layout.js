@@ -59,10 +59,10 @@
   const G = {
     time: ["👥 Time", [$("presetCard"), byH2(/Personagem foco/), $("simh2"), $("unitsCard")]],
     kits: ["🧩 Kits", [byH2(/Kits/)]],
-    analise: ["📊 Regras e análise", [byH2(/Parâmetros/), $("rulesCard"), byH2(/SPD necessária/), $("viz")]],
+    analise: ["📊 Regras e análise", [$("rulesCard"), byH2(/SPD necessária/), $("viz")]],
   };
   const css = document.createElement("style");
-  css.textContent = ".vsec{margin:0 0 8px}.vsec>summary{cursor:pointer;font-weight:700;font-size:15px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:8px}.vsec[open]>summary{border-color:var(--btn)}body.m-birds>.card:not(#vmodo):not(#birdsCard),body.m-birds>.vsec,body.m-rin>.vsec,body.m-birds #simCard,body.m-birds #simh2,body:not(.m-birds) #birdsCard{display:none!important}body.m-birds{padding-right:8px}body.m-birds #vmodo .row>div:nth-child(2),body.m-birds #vmodo>label,body.m-birds #tie{display:none}";
+  css.textContent = ".vsec{margin:0 0 8px}.vsec>summary{cursor:pointer;font-weight:700;font-size:15px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);margin-bottom:8px}.vsec[open]>summary{border-color:var(--btn)}body.m-birds>.card:not(#vmodo):not(#birdsCard),body.m-birds>.vsec,body.m-rin>.vsec,body.m-birds #simCard,body.m-birds #simh2,body:not(.m-birds) #birdsCard{display:none!important}body.m-birds{padding-right:8px}body.m-birds #vmodo .row>div:nth-child(2),body.m-birds #vmodo>label,body.m-birds #tie{display:none}@media(min-width:980px){:root{--pw:max(420px,calc(100vw - 480px))}.tlr>span{width:140px}body.m-rin{padding-right:8px}}";
   document.head.append(css);
   let open = ["time"]; try { const v = JSON.parse(localStorage.getItem("vel_sec")); if (Array.isArray(v)) open = v; } catch (e) {}
   const secs = {};
